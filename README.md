@@ -5,13 +5,50 @@ fpjson and `TFPHTTPServer` running in a `TThread`.
 
 ## Build
 
-Requirements: FPC 3.2.2+ and Lazarus 3.0+ (with the bundled `TurboPowerIPro` package).
+Requirements: FPC 3.2.2+, Lazarus 3.0+ (with the bundled `TurboPowerIPro` package)
+and the SQLite 3 runtime library.
 
-    lazbuild RayDesk.lpi
-    ./bin/RayDesk
+Linux (`sudo apt install fpc lazarus libsqlite3-0 make`):
 
-Debian/Ubuntu: `sudo apt install fpc lazarus`. On Windows and macOS, install Lazarus
-and open `RayDesk.lpi`.
+    make            # bin/RayDesk and bin/raydesk-cli
+    make cli        # only the command line server
+    make test       # CLI smoke tests (needs curl)
+    sudo make install
+
+Windows, with MinGW's make:
+
+    mingw32-make -f Makefile.win
+    mingw32-make -f Makefile.win LAZBUILD=D:/lazarus/lazbuild.exe SQLITE_DLL=C:/tools/sqlite3.dll
+
+`sqlite3.dll` must sit next to the executables (or be on `PATH`) and match their
+bitness. Download it from sqlite.org.
+
+## Command line server
+
+    raydesk-cli                                   # listen on 23517 and print entries
+    raydesk-cli --port 8000 --pause ask --db ./debug.sqlite
+    raydesk-cli --json --no-db                    # one JSON object per line, nothing stored
+    raydesk-cli list --search invoice --color red --limit 20
+    raydesk-cli show --id 12
+    raydesk-cli delete --older-than 7             # preview
+    raydesk-cli delete --older-than 7 --yes       # delete
+    raydesk-cli --help                            # every option
+
+Arguments override the ini file. Without a window, `ray()->pause()` continues
+automatically unless `--pause stop` or `--pause ask` is given. Point the CLI and the
+desktop app at different ports if both must run at once.
+
+## History
+
+Every entry is stored in SQLite (`history.sqlite` in the configuration folder,
+shared by both programs). The **History** button browses it with text, type,
+project, color and age filters, and deletes selected or matching entries.
+
+- Clearing a screen or `ray()->clearAll()` empties the view, not the history.
+- `ray()->remove()` deletes the entry from the history too.
+- Archived entries return to the Archive tab after a restart.
+- A retention period deletes old unarchived entries at start and hourly.
+- The file holds whatever your code sent, including any secrets, unencrypted.
 
 ## Use
 
@@ -40,6 +77,12 @@ Optional `raydesk.ini` in the application configuration folder
     port=23517
     allow_remote=0
 
+    [history]
+    ; an empty value disables storage
+    database=/path/to/history.sqlite
+    ; 0 keeps everything
+    retention_days=0
+
 Only loopback clients are accepted. Set `allow_remote=1` for Docker or virtual
 machines; the server has no authentication, so use it only on a trusted network.
 
@@ -51,10 +94,13 @@ One class or interface per unit under `src/`:
 - `formatting`: one formatter per payload family (`IEntryFormatter`)
 - `processing`: request decoding and payload handlers (`IPayloadHandler`)
 - `server`: HTTP thread, router and routes (`IRoute`)
-- `ui`: main form, tabs, list, color bar, tray
+- `persistence`: SQLite wrapper and entry repository
+- `app`: settings, paths and composition (`App.ServerCore` is shared)
+- `ui`: main form, history window, tabs, list, color bar, tray
+- `cli`: options, commands and console output
 
 To support a new payload type, add a formatter and register it in
-`App.Composition.pas` before the generic one.
+`App.ServerCore.pas` before the generic one.
 
 ## Test
 
@@ -62,10 +108,12 @@ To support a new payload type, add a formatter and register it in
 
 ## Verification and limits
 
-- Compiled and run on Ubuntu 24.04 (GTK2) with FPC 3.2.2 and Lazarus 3.0. Windows
-  and macOS builds have not been tested.
+- Built and tested on Ubuntu 24.04 (GTK2) with FPC 3.2.2 and Lazarus 3.0.
+- Both programs also cross-compile to Windows x64 from Linux, but the Windows
+  executables were not run, and `Makefile.win` was only dry-run with GNU make.
+- macOS has not been built.
 - Laravel payloads were tested with simulated data, not with a Laravel application.
-- History is kept in memory (2000 entries) and is lost on quit.
+- The live view keeps the latest 2000 entries; the History window shows 500 at a time.
 - Remote images inside HTML or mail previews are not downloaded.
 - On Linux desktops without a tray (some GNOME setups), enable a tray extension
   before closing the window, otherwise it may hide with no visible icon.

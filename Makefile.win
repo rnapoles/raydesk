@@ -1,0 +1,38 @@
+# Windows build: mingw32-make.exe -f Makefile.win
+# Override the location with: mingw32-make -f Makefile.win LAZBUILD=D:/lazarus/lazbuild.exe
+SHELL := cmd.exe
+.SHELLFLAGS := /C
+
+LAZBUILD   ?= C:/lazarus/lazbuild.exe
+# Optional path to sqlite3.dll, copied next to the executables.
+SQLITE_DLL ?=
+ARGS       ?=
+
+.PHONY: all gui cli sqlite run run-cli clean help
+
+all: gui cli sqlite
+
+gui:
+	"$(LAZBUILD)" RayDesk.lpi
+
+cli:
+	"$(LAZBUILD)" RayDeskCli.lpi
+
+sqlite: gui cli
+ifneq ($(SQLITE_DLL),)
+	copy /Y "$(subst /,\,$(SQLITE_DLL))" bin
+endif
+
+run: gui
+	bin\RayDesk.exe
+
+run-cli: cli
+	bin\raydesk-cli.exe $(ARGS)
+
+clean:
+	if exist bin rmdir /S /Q bin
+	if exist lib rmdir /S /Q lib
+	if exist backup rmdir /S /Q backup
+
+help:
+	@echo Targets: all gui cli run run-cli clean

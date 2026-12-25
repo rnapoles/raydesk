@@ -7,8 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ExtCtrls, Clipbrd,
   LCLType, IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
-  Processing.RequestProcessor, Processing.UiSignals, Server.MessageQueue,
-  Server.ServerThread, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
+  Processing.UiSignals, App.ServerCore, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
   UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
   UI.ThinSplitter;
 
@@ -16,10 +15,10 @@ type
   { View only: it renders the store and forwards user actions to it. }
   TMainForm = class(TForm, IUiSignals)
   private
+    FCore: TServerCore;
     FStore: TEntryStore;
-    FQueue: TMessageQueue;
-    FProcessor: TRequestProcessor;
-    FServer: TServerThread;
+    FHistoryButton: TFlatButton;
+    FOnHistory: TNotifyEvent;
     FFilter: TEntryFilter;
     FTray: TTrayController;
     FTabs: TTabStrip;
@@ -33,7 +32,6 @@ type
     FSeenRevision: Integer;
     FSeenScreen: string;
     FShownHtml: string;
-    FPort: Word;
     function NewPanel(AParent: TWinControl; AAlign: TAlign; ASize: Integer): TPanel;
     function NewButton(AParent: TWinControl; const ACaption: string;
       AKind: TButtonKind; AHandler: TNotifyEvent): TFlatButton;
@@ -51,6 +49,7 @@ type
     procedure ArchiveClicked(Sender: TObject);
     procedure CopyClicked(Sender: TObject);
     procedure ClearClicked(Sender: TObject);
+    procedure HistoryClicked(Sender: TObject);
     procedure ContinueClicked(Sender: TObject);
     procedure StopClicked(Sender: TObject);
     procedure StateChanged(Sender: TObject);
@@ -61,9 +60,10 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    { The form keeps references; the composition root owns these objects. }
-    procedure Connect(AStore: TEntryStore; AQueue: TMessageQueue;
-      AProcessor: TRequestProcessor; AServer: TServerThread; APort: Word);
+    { The composition root owns the core. }
+    procedure Connect(ACore: TServerCore);
+    { Set before Connect to offer the history window. }
+    property OnHistory: TNotifyEvent write FOnHistory;
     procedure ShowApp;
     procedure HideApp;
     procedure Notify(const AText: string);
@@ -194,6 +194,7 @@ begin
   FArchiveButton := NewButton(Actions, 'Archive', bkSecondary, @ArchiveClicked);
   FCopyButton := NewButton(Actions, 'Copy text', bkSecondary, @CopyClicked);
   NewButton(Actions, 'Clear tab', bkGhost, @ClearClicked);
+  FHistoryButton := NewButton(Actions, 'History', bkGhost, @HistoryClicked);
   FContinueButton := NewButton(Actions, 'Continue', bkPrimary, @ContinueClicked);
   FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
   AddDivider(Self, alBottom);
@@ -213,6 +214,7 @@ begin
   FViewer.Parent := Self;
   FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
+  Caption:= GetAppConfigDir(false);
 end;
 
 { Focus starts on the list, so the search placeholder stays readable. }
@@ -233,14 +235,11 @@ begin
   end;
 end;
 
-procedure TMainForm.Connect(AStore: TEntryStore; AQueue: TMessageQueue;
-  AProcessor: TRequestProcessor; AServer: TServerThread; APort: Word);
+procedure TMainForm.Connect(ACore: TServerCore);
 begin
-  FStore := AStore;
-  FQueue := AQueue;
-  FProcessor := AProcessor;
-  FServer := AServer;
-  FPort := APort;
+  FCore := ACore;
+  FStore := ACore.Store;
+  FHistoryButton.Visible := Assigned(FOnHistory);
   FSeenRevision := -1;
   FTimer.Enabled := True;
   RefreshView;
@@ -248,33 +247,36 @@ end;
 
 procedure TMainForm.TimerTick(Sender: TObject);
 var
-  Body, Status: string;
-  Handled: Integer;
+  Status: string;
+  Problem: Boolean;
 begin
-  Handled := 0;
-  while (Handled < MessagesPerTick) and FQueue.TryPop(Body) do
-  begin
-    try
-      FProcessor.Process(Body);
-    except
-      on Exception do ; // an unreadable request is dropped
-    end;
-    Inc(Handled);
-  end;
+  FCore.Pump(MessagesPerTick);
   if FStore.Revision <> FSeenRevision then
     RefreshView;
-  if FServer.Failure <> '' then
-  begin
-    Status := Format('●  Server error on port %d: %s', [FPort, FServer.Failure]);
-    FStatus.Font.Color := TTheme.Danger;
-  end
+  Problem := True;
+  if FCore.Failure <> '' then
+    Status := Format('●  Server error on port %d: %s', [FCore.Settings.Port, FCore.Failure])
+  else if FCore.StorageFailure <> '' then
+    Status := '●  History not saved: ' + FCore.StorageFailure
   else
   begin
-    Status := Format('●  Listening on port %d   |   %d entries', [FPort, FStore.Count]);
-    FStatus.Font.Color := TTheme.Muted;
+    Problem := False;
+    Status := Format('●  Port %d  |  %d entries', [FCore.Settings.Port, FStore.Count]);
   end;
+  if Problem then
+    FStatus.Font.Color := TTheme.Danger
+  else
+    FStatus.Font.Color := TTheme.Muted;
   if FStatus.Caption <> Status then
     FStatus.Caption := Status;
+end;
+
+procedure TMainForm.HistoryClicked(Sender: TObject);
+begin
+  if not Assigned(FOnHistory) then
+    Exit;
+  FOnHistory(Self);
+  RefreshView;
 end;
 
 procedure TMainForm.RefreshTabs;

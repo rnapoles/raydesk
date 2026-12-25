@@ -5,7 +5,8 @@ unit Processing.RequestProcessor;
 interface
 
 uses
-  Classes, SysUtils, fpjson, jsonparser, Processing.PayloadContext,
+  Classes, SysUtils, fpjson, jsonparser, Formatting.JsonText,
+  Processing.PayloadContext,
   Processing.PayloadHandler;
 
 type
@@ -71,7 +72,7 @@ begin
   Empty := TJSONObject.Create;
   Root := nil;
   try
-    Root := GetJSON(ABody);
+    Root := GetJSON(TJsonText.DecodeEscapes(ABody));
     if not (Root is TJSONObject) then
       Exit;
     Payloads := TJSONObject(Root).Find('payloads');

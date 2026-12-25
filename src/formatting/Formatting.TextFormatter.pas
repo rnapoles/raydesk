@@ -6,7 +6,8 @@ interface
 
 uses
   SysUtils, fpjson, jsonparser, Domain.Entry, Formatting.EntryFormatter,
-  Formatting.Html, Formatting.ValueRenderer;
+  Formatting.Html, Formatting.ValueRenderer,
+  Formatting.JsonText;
 
 type
   TTextFormatter = class(TInterfacedObject, IEntryFormatter)
@@ -57,7 +58,7 @@ begin
     Parsed := nil;
     try
       try
-        Parsed := GetJSON(AContent.Get('value', 'null'));
+        Parsed := GetJSON(TJsonText.DecodeEscapes(AContent.Get('value', 'null')));
         AEntry.BodyHtml := TValueRenderer.Render(Parsed);
       except
         on Exception do

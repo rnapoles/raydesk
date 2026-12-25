@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Contnrs, Domain.Entry, Domain.EntryStyle,
-  Domain.LockRegistry;
+  Domain.LockRegistry, Domain.EntryWriter, Domain.StoreListener;
 
 const
   DefaultScreen = 'Main';
@@ -21,6 +21,9 @@ type
     FCurrentScreen: string;
     FRevision: Integer;
     FCapacity: Integer;
+    FWriter: IEntryWriter;
+    FListener: IStoreListener;
+    FStorageError: string;
     function GetCount: Integer;
     function GetEntry(AIndex: Integer): TEntry;
     procedure Delete(AIndex: Integer);
@@ -31,6 +34,15 @@ type
     function StyleFor(const AUuid: string): TEntryStyle;
     { Takes ownership of the entry. }
     procedure Add(AEntry: TEntry);
+    { Brings back a stored entry without saving or announcing it. }
+    procedure Restore(AEntry: TEntry);
+    procedure StyleChanged(const AUuid: string);
+    { Forgets persisted entries whose Id is listed, e.g. after a history delete. }
+    procedure Forget(const AIds: array of Int64);
+    property Writer: IEntryWriter write FWriter;
+    property Listener: IStoreListener write FListener;
+    { The latest persistence failure; empty while saving works. }
+    property StorageError: string read FStorageError;
     procedure RemoveByUuid(const AUuid: string);
     procedure ClearLive;
     procedure ClearScreen(const AName: string);
@@ -96,7 +108,64 @@ begin
   AEntry.Screen := FCurrentScreen;
   AEntry.Style := StyleFor(AEntry.Uuid);
   FEntries.Add(AEntry);
+  { A storage failure must not stop entries from being shown. }
+  if FWriter <> nil then
+    try
+      FWriter.Save(AEntry);
+      FStorageError := '';
+    except
+      on E: Exception do
+        FStorageError := E.Message;
+    end;
+  if FListener <> nil then
+    FListener.EntryAdded(AEntry);
   Trim;
+  Touch;
+end;
+
+procedure TEntryStore.Restore(AEntry: TEntry);
+var
+  Style: TEntryStyle;
+begin
+  Style := StyleFor(AEntry.Uuid);
+  Style.Color := AEntry.Style.Color;
+  Style.Caption := AEntry.Style.Caption;
+  Style.Size := AEntry.Style.Size;
+  Style.Collapsed := AEntry.Style.Collapsed;
+  if AEntry.OwnsStyle then
+    AEntry.Style.Free;
+  AEntry.OwnsStyle := False;
+  AEntry.Style := Style;
+  FEntries.Add(AEntry);
+  Touch;
+end;
+
+procedure TEntryStore.StyleChanged(const AUuid: string);
+begin
+  if FWriter <> nil then
+    try
+      FWriter.UpdateStyle(AUuid, StyleFor(AUuid));
+    except
+      on E: Exception do
+        FStorageError := E.Message;
+    end;
+  if FListener <> nil then
+    FListener.StyleChanged(AUuid, StyleFor(AUuid));
+  Touch;
+end;
+
+procedure TEntryStore.Forget(const AIds: array of Int64);
+var
+  I: Integer;
+  Id: Int64;
+begin
+  for I := FEntries.Count - 1 downto 0 do
+    for Id in AIds do
+      if Entries[I].Id = Id then
+      begin
+        Delete(I);
+        Break;
+      end;
   Touch;
 end;
 
@@ -126,6 +195,13 @@ begin
   for I := FEntries.Count - 1 downto 0 do
     if Entries[I].Uuid = AUuid then
       Delete(I);
+  if FWriter <> nil then
+    try
+      FWriter.DeleteByUuid(AUuid);
+    except
+      on E: Exception do
+        FStorageError := E.Message;
+    end;
   Touch;
 end;
 
@@ -157,6 +233,13 @@ begin
   for I := FEntries.Count - 1 downto 0 do
     if Entries[I].Archived then
       Delete(I);
+  if FWriter <> nil then
+    try
+      FWriter.UnarchiveAll;
+    except
+      on E: Exception do
+        FStorageError := E.Message;
+    end;
   Touch;
 end;
 
@@ -175,6 +258,13 @@ begin
   AEntry.Archived := not AEntry.Archived;
   if (not AEntry.Archived) and (FScreens.IndexOf(AEntry.Screen) < 0) then
     FScreens.Add(AEntry.Screen);
+  if (FWriter <> nil) and (AEntry.Id > 0) then
+    try
+      FWriter.SetArchived(AEntry.Id, AEntry.Archived);
+    except
+      on E: Exception do
+        FStorageError := E.Message;
+    end;
   Touch;
 end;
 

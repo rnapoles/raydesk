@@ -35,11 +35,12 @@ begin
     'size': FStore.StyleFor(AContext.Uuid).Size := AContext.Content.Get('size', '');
     'hide': FStore.StyleFor(AContext.Uuid).Collapsed := True;
     'remove': FStore.RemoveByUuid(AContext.Uuid);
-    'expand', 'confetti': ; // presentation hints with no equivalent here
+    'expand', 'confetti': Exit; // presentation hints with no equivalent here
   else
     Exit(False);
   end;
-  FStore.Touch;
+  if AContext.PayloadType <> 'remove' then
+    FStore.StyleChanged(AContext.Uuid);
 end;
 
 end.
