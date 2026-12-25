@@ -5,7 +5,7 @@ unit Cli.DeleteCommand;
 interface
 
 uses
-  SysUtils, Domain.EntryHistory, Cli.HistoryCommand, Cli.Options;
+  SysUtils, Domain.EntryHistory, Cli.HistoryCommand, Cli.Options, App.OptionError;
 
 type
   TDeleteCommand = class(THistoryCommand)

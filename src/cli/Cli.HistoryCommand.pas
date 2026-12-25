@@ -5,7 +5,7 @@ unit Cli.HistoryCommand;
 interface
 
 uses
-  SysUtils, Domain.EntryHistory, Cli.Command, Cli.Options;
+  SysUtils, Domain.EntryHistory, Cli.Command, Cli.Options, App.OptionError;
 
 type
   { Base of the commands that work on the stored history. }

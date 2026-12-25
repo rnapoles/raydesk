@@ -15,7 +15,7 @@ cli:
 	$(LAZBUILD) RayDeskCli.lpi
 
 run: gui
-	./bin/RayDesk
+	./bin/RayDesk $(ARGS)
 
 run-cli: cli
 	./bin/raydesk-cli $(ARGS)

@@ -23,6 +23,17 @@ Windows, with MinGW's make:
 `sqlite3.dll` must sit next to the executables (or be on `PATH`) and match their
 bitness. Download it from sqlite.org.
 
+## Desktop app arguments
+
+    RayDesk --port 8000 --db ./debug.sqlite
+    RayDesk --no-db
+    make run ARGS="--port 8000"
+
+`-p/--port`, `--allow-remote`, `--db`, `--no-db`, `--retention-days`, `--config`,
+`--help` and `--version` work as in `raydesk-cli`, and override the ini file. Output,
+pause and filter options belong to the CLI only and are rejected. On Windows, help
+and errors appear in a dialog.
+
 ## Command line server
 
     raydesk-cli                                   # listen on 23517 and print entries

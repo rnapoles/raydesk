@@ -5,7 +5,7 @@ unit App.Composition;
 interface
 
 uses
-  SysUtils, Classes, Contnrs, App.Paths, App.Settings, App.ServerCore,
+  SysUtils, Classes, Contnrs, App.Settings, App.ServerCore,
   Domain.Entry, Domain.EntryQuery, UI.MainForm, UI.HistoryForm;
 
 type
@@ -18,24 +18,24 @@ type
     procedure RestoreArchive;
     procedure HistoryRequested(Sender: TObject);
   public
-    constructor Create;
+    { The settings stay owned by the caller. }
+    constructor Create(ASettings: TAppSettings);
     destructor Destroy; override;
     procedure Attach(AForm: TMainForm);
   end;
 
 implementation
 
-constructor TApplicationComposition.Create;
+constructor TApplicationComposition.Create(ASettings: TAppSettings);
 begin
   inherited Create;
-  FSettings := TAppSettings.Create(TAppPaths.SettingsFile);
+  FSettings := ASettings;
   FCore := TServerCore.Create(FSettings);
 end;
 
 destructor TApplicationComposition.Destroy;
 begin
   FCore.Free;
-  FSettings.Free;
   inherited Destroy;
 end;
 

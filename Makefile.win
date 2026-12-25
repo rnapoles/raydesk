@@ -24,7 +24,7 @@ ifneq ($(SQLITE_DLL),)
 endif
 
 run: gui
-	bin\RayDesk.exe
+	bin\RayDesk.exe $(ARGS)
 
 run-cli: cli
 	bin\raydesk-cli.exe $(ARGS)

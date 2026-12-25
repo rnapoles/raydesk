@@ -6,10 +6,10 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   {$IFDEF WINDOWS}Windows,{$ENDIF}
   SysUtils, LazUTF8, Cli.Command, Cli.Options, Cli.ServeCommand,
-  Cli.ListCommand, Cli.DeleteCommand;
+  Cli.ListCommand, Cli.DeleteCommand, App.OptionError;
 
 const
-  Version = '1.1.0';
+  Version = '1.2.0';
   Usage =
     'Usage: raydesk-cli [command] [options]' + LineEnding +
     LineEnding +
@@ -41,16 +41,6 @@ const
     'Delete only:' + LineEnding +
     '  --yes (required unless --id)  --all';
 
-function Arguments: TStringArray;
-var
-  I: Integer;
-begin
-  Result := nil;
-  SetLength(Result, ParamCount);
-  for I := 1 to ParamCount do
-    Result[I - 1] := ParamStrUTF8(I);
-end;
-
 function CreateCommand(AOptions: TCliOptions): ICliCommand;
 var
   List: TListCommand;
@@ -73,8 +63,9 @@ function Run: Integer;
 var
   Options: TCliOptions;
 begin
-  Options := TCliOptions.Create(Arguments);
+  Options := TCliOptions.Create;
   try
+    Options.Parse(TCliOptions.ProcessArguments);
     Result := 0;
     if Options.ShowHelp then
       WriteLn(Usage)

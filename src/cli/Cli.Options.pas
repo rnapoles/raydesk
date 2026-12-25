@@ -5,24 +5,21 @@ unit Cli.Options;
 interface
 
 uses
-  SysUtils, DateUtils, App.Settings, Domain.EntryQuery;
+  SysUtils, DateUtils, App.ArgumentParser, App.OptionError, Domain.EntryQuery;
 
 type
-  EOptionError = class(Exception);
-
   TPauseMode = (pmContinue, pmStop, pmAsk);
 
-  { Parses "command --name value" or "--name=value" arguments. }
-  TCliOptions = class
+  { "command [options]": the server options plus output, pause and filters. }
+  TCliOptions = class(TArgumentParser)
   private
-    FSettings: TAppSettings;
     FQuery: TEntryQuery;
-    function ToNumber(const AName, AValue: string; AMin, AMax: Int64): Int64;
     function ToDate(const AName, AValue: string): TDateTime;
-    procedure ApplyFlag(const AName: string);
-    procedure ApplyValue(const AName, AValue: string);
-    function IsFlag(const AName: string): Boolean;
-    class function ConfigFile(const AArgs: array of string): string;
+  protected
+    function IsFlag(const AName: string): Boolean; override;
+    procedure ApplyFlag(const AName: string); override;
+    procedure ApplyValue(const AName, AValue: string); override;
+    procedure ApplyCommand(const AName: string); override;
   public
     Command: string;
     Pause: TPauseMode;
@@ -31,89 +28,45 @@ type
     NoColor: Boolean;
     All: Boolean;
     Yes: Boolean;
-    ShowHelp: Boolean;
-    ShowVersion: Boolean;
-    constructor Create(const AArgs: array of string);
+    constructor Create;
     destructor Destroy; override;
-    property Settings: TAppSettings read FSettings;
     property Query: TEntryQuery read FQuery;
   end;
 
 implementation
 
-uses
-  App.Paths;
-
-{ --config must be known before the other arguments override the file. }
-class function TCliOptions.ConfigFile(const AArgs: array of string): string;
-var
-  I: Integer;
-begin
-  Result := TAppPaths.SettingsFile;
-  for I := 0 to High(AArgs) do
-    if Pos('--config=', AArgs[I]) = 1 then
-      Result := Copy(AArgs[I], 10, MaxInt)
-    else if (AArgs[I] = '--config') and (I < High(AArgs)) then
-      Result := AArgs[I + 1];
-end;
-
-constructor TCliOptions.Create(const AArgs: array of string);
-var
-  I, Split: Integer;
-  Name, Value: string;
+constructor TCliOptions.Create;
 begin
   inherited Create;
-  FSettings := TAppSettings.Create(ConfigFile(AArgs));
   FQuery := TEntryQuery.Create;
   Command := 'serve';
-  I := 0;
-  while I <= High(AArgs) do
-  begin
-    Name := AArgs[I];
-    Split := Pos('=', Name);
-    if (I = 0) and (Pos('-', Name) <> 1) then
-      Command := Name
-    else if (Pos('--', Name) = 1) and (Split > 0) then
-      ApplyValue(Copy(Name, 1, Split - 1), Copy(Name, Split + 1, MaxInt))
-    else if IsFlag(Name) then
-      ApplyFlag(Name)
-    else
-    begin
-      if (Pos('-', Name) <> 1) or (I = High(AArgs)) then
-        raise EOptionError.Create('Unexpected argument or missing value: ' + Name);
-      Inc(I);
-      Value := AArgs[I];
-      ApplyValue(Name, Value);
-    end;
-    Inc(I);
-  end;
 end;
 
 destructor TCliOptions.Destroy;
 begin
   FQuery.Free;
-  FSettings.Free;
   inherited Destroy;
+end;
+
+procedure TCliOptions.ApplyCommand(const AName: string);
+begin
+  Command := AName;
 end;
 
 function TCliOptions.IsFlag(const AName: string): Boolean;
 begin
   case AName of
-    '-h', '--help', '-v', '--version', '--allow-remote', '--no-db', '--quiet',
-    '--json', '--no-color', '--all', '--yes', '--archived', '--keep-archived':
+    '--quiet', '--json', '--no-color', '--all', '--yes', '--archived',
+    '--keep-archived':
       Result := True;
   else
-    Result := False;
+    Result := inherited IsFlag(AName);
   end;
 end;
 
 procedure TCliOptions.ApplyFlag(const AName: string);
 begin
   case AName of
-    '-h', '--help': ShowHelp := True;
-    '-v', '--version': ShowVersion := True;
-    '--allow-remote': FSettings.AllowRemote := True;
-    '--no-db': FSettings.DatabaseFile := '';
     '--quiet': Quiet := True;
     '--json': Json := True;
     '--no-color': NoColor := True;
@@ -121,13 +74,9 @@ begin
     '--yes': Yes := True;
     '--archived': FQuery.ArchivedOnly := True;
     '--keep-archived': FQuery.KeepArchived := True;
+  else
+    inherited ApplyFlag(AName);
   end;
-end;
-
-function TCliOptions.ToNumber(const AName, AValue: string; AMin, AMax: Int64): Int64;
-begin
-  if not TryStrToInt64(AValue, Result) or (Result < AMin) or (Result > AMax) then
-    raise EOptionError.CreateFmt('%s expects a number from %d to %d', [AName, AMin, AMax]);
 end;
 
 function TCliOptions.ToDate(const AName, AValue: string): TDateTime;
@@ -145,10 +94,6 @@ begin
   if AValue = '' then
     raise EOptionError.Create(AName + ' needs a value');
   case AName of
-    '-p', '--port': FSettings.Port := ToNumber(AName, AValue, 1, 65535);
-    '--db': FSettings.DatabaseFile := AValue;
-    '--config': ; // already applied
-    '--retention-days': FSettings.RetentionDays := ToNumber(AName, AValue, 0, 36500);
     '--pause':
       case AValue of
         'continue': Pause := pmContinue;
@@ -170,7 +115,7 @@ begin
       for Part in AValue.Split([',']) do
         FQuery.AddId(ToNumber(AName, Part, 1, High(Int64)));
   else
-    raise EOptionError.Create('Unknown option: ' + AName);
+    inherited ApplyValue(AName, AValue);
   end;
 end;
 

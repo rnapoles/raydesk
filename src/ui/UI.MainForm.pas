@@ -214,7 +214,6 @@ begin
   FViewer.Parent := Self;
   FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
-  Caption:= GetAppConfigDir(false);
 end;
 
 { Focus starts on the list, so the search placeholder stays readable. }
