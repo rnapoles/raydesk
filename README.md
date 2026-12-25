@@ -21,7 +21,7 @@ without configuration.
 | Feature | How |
 |---|---|
 | Tabs | One per screen (`ray()->newScreen('Jobs')`), plus Archive |
-| Filtering | Search box and color dots (click the active dot to clear) |
+| Filtering | Search box (Ctrl+F, Esc clears) and color dots (click the active dot to clear) |
 | Labels, colors, size | `->label()`, `->color()`, `->small()`, `->large()` |
 | Archive | Keeps an entry when screens are cleared |
 | Pause | `ray()->pause()`, then Continue or Stop script |

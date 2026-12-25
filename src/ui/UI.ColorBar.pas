@@ -5,7 +5,7 @@ unit UI.ColorBar;
 interface
 
 uses
-  Classes, Controls, Graphics, UI.Theme;
+  Classes, Controls, Graphics, UI.Theme, UI.ShapePainter;
 
 type
   { Clickable colour dots used as a filter. Click the active dot to clear it. }
@@ -31,27 +31,37 @@ constructor TColorBar.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   Width := Spacing * Length(TTheme.ColorNames) + 8;
+  Cursor := crHandPoint;
 end;
 
 procedure TColorBar.Paint;
 var
-  I, Middle, Radius: Integer;
+  I, Middle, Center: Integer;
+  Fill: TColor;
+
+  procedure Dot(ARadius: Integer; AColor, ABackdrop: TColor);
+  begin
+    TShapePainter.RoundRect(Canvas, Classes.Rect(Center - ARadius, Middle - ARadius,
+      Center + ARadius, Middle + ARadius), ARadius, AColor, AColor, ABackdrop);
+  end;
+
 begin
   Canvas.Brush.Color := TTheme.Surface;
   Canvas.FillRect(ClientRect);
   Middle := Height div 2;
   for I := 0 to High(TTheme.ColorNames) do
   begin
-    Canvas.Brush.Color := TTheme.ByName(TTheme.ColorNames[I]);
-    Canvas.Pen.Color := Canvas.Brush.Color;
-    Radius := 6;
-    if TTheme.ColorNames[I] = FSelected then
+    Center := I * Spacing + 13;
+    Fill := TTheme.ByName(TTheme.ColorNames[I]);
+    if TTheme.ColorNames[I] <> FSelected then
+      Dot(7, Fill, TTheme.Surface)
+    else
     begin
-      Radius := 9;
-      Canvas.Pen.Color := TTheme.Ink;
+      { The active filter gets a ring around its dot. }
+      Dot(11, Fill, TTheme.Surface);
+      Dot(9, TTheme.Surface, Fill);
+      Dot(7, Fill, TTheme.Surface);
     end;
-    Canvas.Ellipse(I * Spacing + 13 - Radius, Middle - Radius,
-      I * Spacing + 13 + Radius, Middle + Radius);
   end;
 end;
 

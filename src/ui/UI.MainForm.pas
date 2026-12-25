@@ -6,10 +6,11 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ExtCtrls, Clipbrd,
-  IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
+  LCLType, IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
   Processing.RequestProcessor, Processing.UiSignals, Server.MessageQueue,
   Server.ServerThread, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
-  UI.DetailPage, UI.TrayController;
+  UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
+  UI.ThinSplitter;
 
 type
   { View only: it renders the store and forwards user actions to it. }
@@ -23,11 +24,11 @@ type
     FTray: TTrayController;
     FTabs: TTabStrip;
     FColors: TColorBar;
-    FSearch: TEdit;
+    FSearch: TSearchBox;
     FList: TEntryList;
     FViewer: TIpHtmlPanel;
     FStatus: TLabel;
-    FArchiveButton, FContinueButton, FStopButton: TButton;
+    FArchiveButton, FCopyButton, FContinueButton, FStopButton: TFlatButton;
     FTimer: TTimer;
     FSeenRevision: Integer;
     FSeenScreen: string;
@@ -35,7 +36,9 @@ type
     FPort: Word;
     function NewPanel(AParent: TWinControl; AAlign: TAlign; ASize: Integer): TPanel;
     function NewButton(AParent: TWinControl; const ACaption: string;
-      AHandler: TNotifyEvent): TButton;
+      AKind: TButtonKind; AHandler: TNotifyEvent): TFlatButton;
+    procedure AddDivider(AParent: TWinControl; AAlign: TAlign);
+    procedure ShortcutPressed(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure BuildHeader;
     procedure BuildBody;
     procedure RefreshView;
@@ -53,6 +56,8 @@ type
     procedure StateChanged(Sender: TObject);
     procedure CloseRequested(Sender: TObject; var CloseAction: TCloseAction);
     procedure HideDeferred(AData: PtrInt);
+  protected
+    procedure DoShow; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -85,6 +90,8 @@ begin
   BuildHeader;
   BuildBody;
   FTray := TTrayController.Create(Self);
+  KeyPreview := True;
+  OnKeyDown := @ShortcutPressed;
   OnClose := @CloseRequested;
   OnWindowStateChange := @StateChanged;
   FTimer := TTimer.Create(Self);
@@ -113,73 +120,117 @@ begin
 end;
 
 function TMainForm.NewButton(AParent: TWinControl; const ACaption: string;
-  AHandler: TNotifyEvent): TButton;
+  AKind: TButtonKind; AHandler: TNotifyEvent): TFlatButton;
 begin
-  Result := TButton.Create(Self);
+  Result := TFlatButton.Create(Self);
+  Result.Left := AParent.ControlCount * 1000; // keeps creation order with alLeft
   Result.Parent := AParent;
   Result.Caption := ACaption;
+  Result.Kind := AKind;
   Result.AutoSize := True;
-  Result.Left := AParent.ControlCount * 1000; // keeps creation order with alLeft
   Result.Align := alLeft;
-  Result.BorderSpacing.Around := 6;
+  Result.BorderSpacing.Left := 10;
+  Result.BorderSpacing.Top := 11;
+  Result.BorderSpacing.Bottom := 11;
   Result.OnClick := AHandler;
+end;
+
+{ A one pixel line separating two regions. }
+procedure TMainForm.AddDivider(AParent: TWinControl; AAlign: TAlign);
+var
+  Line: TShape;
+begin
+  Line := TShape.Create(Self);
+  Line.Pen.Color := TTheme.Border;
+  Line.Brush.Color := TTheme.Border;
+  Line.Height := 1;
+  if AAlign = alBottom then
+    Line.Top := ClientHeight
+  else
+    Line.Top := 1000;
+  Line.Parent := AParent;
+  Line.Align := AAlign;
 end;
 
 procedure TMainForm.BuildHeader;
 var
   Toolbar: TPanel;
 begin
-  Toolbar := NewPanel(Self, alTop, 46);
+  Toolbar := NewPanel(Self, alTop, 60);
   FColors := TColorBar.Create(Self);
   FColors.Parent := Toolbar;
   FColors.Align := alRight;
+  FColors.BorderSpacing.Right := 12;
   FColors.OnSelect := @FilterChanged;
-  FSearch := TEdit.Create(Self);
+  FSearch := TSearchBox.Create(Self);
   FSearch.Parent := Toolbar;
   FSearch.Align := alClient;
-  FSearch.BorderSpacing.Around := 8;
-  FSearch.TextHint := 'Search label, type, file or content';
+  FSearch.BorderSpacing.Left := 12;
+  FSearch.BorderSpacing.Right := 12;
+  FSearch.BorderSpacing.Top := 12;
+  FSearch.BorderSpacing.Bottom := 12;
   FSearch.OnChange := @FilterChanged;
 
   FTabs := TTabStrip.Create(Self);
-  FTabs.Parent := Self;
   FTabs.Top := Toolbar.Height;
+  FTabs.Parent := Self;
   FTabs.Align := alTop;
   FTabs.OnSelect := @TabSelected;
+  AddDivider(Self, alTop);
 end;
 
 procedure TMainForm.BuildBody;
 var
   Actions, Sidebar: TPanel;
-  Splitter: TSplitter;
+  Splitter: TThinSplitter;
 begin
-  Actions := NewPanel(Self, alBottom, 44);
+  Actions := NewPanel(Self, alBottom, 56);
   FStatus := TLabel.Create(Self);
   FStatus.Parent := Actions;
   FStatus.Align := alRight;
   FStatus.Layout := tlCenter;
-  FStatus.BorderSpacing.Right := 12;
-  FStatus.Font.Color := TTheme.Muted;
+  FStatus.BorderSpacing.Right := 14;
 
-  FArchiveButton := NewButton(Actions, 'Archive', @ArchiveClicked);
-  NewButton(Actions, 'Copy text', @CopyClicked);
-  NewButton(Actions, 'Clear tab', @ClearClicked);
-  FContinueButton := NewButton(Actions, 'Continue', @ContinueClicked);
-  FStopButton := NewButton(Actions, 'Stop script', @StopClicked);
+  FArchiveButton := NewButton(Actions, 'Archive', bkSecondary, @ArchiveClicked);
+  FCopyButton := NewButton(Actions, 'Copy text', bkSecondary, @CopyClicked);
+  NewButton(Actions, 'Clear tab', bkGhost, @ClearClicked);
+  FContinueButton := NewButton(Actions, 'Continue', bkPrimary, @ContinueClicked);
+  FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
+  AddDivider(Self, alBottom);
 
   Sidebar := NewPanel(Self, alLeft, 390);
   FList := TEntryList.Create(Self);
   FList.Parent := Sidebar;
   FList.Align := alClient;
   FList.OnSelectionChange := @SelectionChanged;
-  Splitter := TSplitter.Create(Self);
-  Splitter.Parent := Self;
+  Splitter := TThinSplitter.Create(Self);
   Splitter.Left := Sidebar.Width + 1;
+  Splitter.Parent := Self;
   Splitter.Align := alLeft;
+  Splitter.Width := 5;
 
   FViewer := TIpHtmlPanel.Create(Self);
   FViewer.Parent := Self;
   FViewer.Align := alClient;
+  FViewer.BorderStyle := bsNone;
+end;
+
+{ Focus starts on the list, so the search placeholder stays readable. }
+procedure TMainForm.DoShow;
+begin
+  inherited DoShow;
+  if FList.CanFocus then
+    FList.SetFocus;
+end;
+
+procedure TMainForm.ShortcutPressed(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  if (Key = VK_F) and (Shift * [ssCtrl, ssMeta] <> []) then
+  begin
+    FSearch.Activate;
+    Key := 0;
+  end;
 end;
 
 procedure TMainForm.Connect(AStore: TEntryStore; AQueue: TMessageQueue;
@@ -213,9 +264,15 @@ begin
   if FStore.Revision <> FSeenRevision then
     RefreshView;
   if FServer.Failure <> '' then
-    Status := Format('Server error on port %d: %s', [FPort, FServer.Failure])
+  begin
+    Status := Format('●  Server error on port %d: %s', [FPort, FServer.Failure]);
+    FStatus.Font.Color := TTheme.Danger;
+  end
   else
-    Status := Format('Listening on port %d   |   %d entries', [FPort, FStore.Count]);
+  begin
+    Status := Format('●  Listening on port %d   |   %d entries', [FPort, FStore.Count]);
+    FStatus.Font.Color := TTheme.Muted;
+  end;
   if FStatus.Caption <> Status then
     FStatus.Caption := Status;
 end;
@@ -258,7 +315,7 @@ var
   Html: string;
 begin
   Entry := FList.Selected;
-  Html := TDetailPage.Build(Entry);
+  Html := TDetailPage.Build(Entry, (FFilter.Text <> '') or (FFilter.Color <> ''));
   { Reloading only on change keeps the scroll position while data arrives. }
   if Html <> FShownHtml then
   begin
@@ -266,6 +323,7 @@ begin
     FViewer.SetHtmlFromStr(Html);
   end;
   FArchiveButton.Enabled := Entry <> nil;
+  FCopyButton.Enabled := Entry <> nil;
   if (Entry <> nil) and Entry.Archived then
     FArchiveButton.Caption := 'Restore'
   else

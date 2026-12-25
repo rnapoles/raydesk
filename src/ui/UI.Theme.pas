@@ -18,6 +18,13 @@ type
     Muted = TColor($0090807A);
     Accent = TColor($00E5464F);
     Selected = TColor($00FFF0EE);
+    Field = TColor($00FBF8F7);
+    Hover = TColor($00F8F4F3);
+    Disabled = TColor($00C4BBB6);
+    AccentHover = TColor($00CA3843);
+    Danger = TColor($002626DC);
+    DangerBorder = TColor($00CACAFC);
+    DangerHover = TColor($00F2F2FE);
     ColorNames: array[0..5] of string = ('green', 'orange', 'red', 'purple', 'blue', 'gray');
     class function ByName(const AName: string): TColor;
   end;

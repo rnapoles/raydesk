@@ -11,7 +11,7 @@ type
   { Wraps an entry body in the viewer stylesheet. }
   TDetailPage = class
   public
-    class function Build(AEntry: TEntry): string;
+    class function Build(AEntry: TEntry; AFiltered: Boolean): string;
   end;
 
 implementation
@@ -19,12 +19,18 @@ implementation
 const
   Css = 'body{font-family:sans-serif;color:#1f2a37;background:#ffffff}';
 
-class function TDetailPage.Build(AEntry: TEntry): string;
+class function TDetailPage.Build(AEntry: TEntry; AFiltered: Boolean): string;
 var
   Body, Meta, Size: string;
 begin
   if AEntry = nil then
-    Body := '<p>' + THtml.Color('#7a8090', 'Waiting for data. Call ray() from your PHP code.') + '</p>'
+  begin
+    if AFiltered then
+      Body := 'No entries match the current filter.'
+    else
+      Body := 'Waiting for data. Call ray() from your PHP code.';
+    Body := '<p>' + THtml.Color('#7a8090', Body) + '</p>';
+  end
   else
   begin
     Meta := Format('%s:%d', [AEntry.SourceFile, AEntry.SourceLine]);
