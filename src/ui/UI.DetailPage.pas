@@ -33,7 +33,9 @@ begin
   end
   else
   begin
-    Meta := Format('%s:%d', [AEntry.SourceFile, AEntry.SourceLine]);
+    Meta := '';
+    if AEntry.SourceFile <> '' then
+      Meta := Format('%s:%d', [AEntry.SourceFile, AEntry.SourceLine]);
     if AEntry.Host <> '' then
       Meta := Meta + '  |  ' + AEntry.Host;
     if AEntry.Project <> '' then

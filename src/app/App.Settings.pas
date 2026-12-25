@@ -10,12 +10,17 @@ uses
 type
   { Defaults, overridden by the ini file, then by command line arguments. }
   TAppSettings = class
+  private
+    FFileName: string;
   public
     Port: Word;
     AllowRemote: Boolean;
     DatabaseFile: string;  // empty disables persistence
     RetentionDays: Integer; // 0 keeps everything
+    AllowMultiple: Boolean;
     constructor Create(const AFileName: string);
+    { Writes only this key, so command line overrides are never persisted. }
+    procedure SaveAllowMultiple(AValue: Boolean);
   end;
 
 implementation
@@ -26,6 +31,7 @@ var
   Value: Integer;
 begin
   inherited Create;
+  FFileName := AFileName;
   Ini := TIniFile.Create(AFileName);
   try
     Value := Ini.ReadInteger('server', 'port', 23517);
@@ -35,9 +41,25 @@ begin
     AllowRemote := Ini.ReadBool('server', 'allow_remote', False);
     DatabaseFile := Ini.ReadString('history', 'database', TAppPaths.DatabaseFile);
     RetentionDays := Ini.ReadInteger('history', 'retention_days', 0);
+    AllowMultiple := Ini.ReadBool('app', 'allow_multiple', False);
   finally
     Ini.Free;
   end;
+end;
+
+procedure TAppSettings.SaveAllowMultiple(AValue: Boolean);
+var
+  Ini: TIniFile;
+begin
+  ForceDirectories(ExtractFilePath(ExpandFileName(FFileName)));
+  Ini := TIniFile.Create(FFileName);
+  try
+    Ini.WriteBool('app', 'allow_multiple', AValue);
+    Ini.UpdateFile;
+  finally
+    Ini.Free;
+  end;
+  AllowMultiple := AValue;
 end;
 
 end.

@@ -37,6 +37,8 @@ type
     constructor Create(ASettings: TAppSettings);
     destructor Destroy; override;
     procedure Start(const ASignals: IUiSignals);
+    { Queues a request body as if a client had sent it. }
+    procedure Post(const ABody: string);
     { Processes queued requests on the calling thread; returns how many. }
     function Pump(ALimit: Integer = 50): Integer;
     property Store: TEntryStore read FStore;
@@ -148,6 +150,11 @@ begin
   finally
     Query.Free;
   end;
+end;
+
+procedure TServerCore.Post(const ABody: string);
+begin
+  FSink.Push(ABody);
 end;
 
 function TServerCore.Pump(ALimit: Integer): Integer;

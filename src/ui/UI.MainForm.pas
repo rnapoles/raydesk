@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ExtCtrls, Clipbrd,
-  LCLType, IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
+  LCLType, Menus, IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
   Processing.UiSignals, App.ServerCore, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
   UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
   UI.ThinSplitter;
@@ -29,6 +29,9 @@ type
     FStatus: TLabel;
     FArchiveButton, FCopyButton, FContinueButton, FStopButton: TFlatButton;
     FTimer: TTimer;
+    FOptions: TPopupMenu;
+    FMultipleItem: TMenuItem;
+    FOptionsButton: TFlatButton;
     FSeenRevision: Integer;
     FSeenScreen: string;
     FShownHtml: string;
@@ -50,6 +53,7 @@ type
     procedure CopyClicked(Sender: TObject);
     procedure ClearClicked(Sender: TObject);
     procedure HistoryClicked(Sender: TObject);
+    procedure OptionsClicked(Sender: TObject);
     procedure ContinueClicked(Sender: TObject);
     procedure StopClicked(Sender: TObject);
     procedure StateChanged(Sender: TObject);
@@ -64,6 +68,7 @@ type
     procedure Connect(ACore: TServerCore);
     { Set before Connect to offer the history window. }
     property OnHistory: TNotifyEvent write FOnHistory;
+    procedure BindMultipleSetting(AChecked: Boolean; AOnToggle: TNotifyEvent);
     procedure ShowApp;
     procedure HideApp;
     procedure Notify(const AText: string);
@@ -195,6 +200,12 @@ begin
   FCopyButton := NewButton(Actions, 'Copy text', bkSecondary, @CopyClicked);
   NewButton(Actions, 'Clear tab', bkGhost, @ClearClicked);
   FHistoryButton := NewButton(Actions, 'History', bkGhost, @HistoryClicked);
+  FOptionsButton := NewButton(Actions, 'Options', bkGhost, @OptionsClicked);
+  FOptions := TPopupMenu.Create(Self);
+  FMultipleItem := TMenuItem.Create(FOptions);
+  FMultipleItem.Caption := 'Allow multiple instances';
+  FMultipleItem.AutoCheck := True;
+  FOptions.Items.Add(FMultipleItem);
   FContinueButton := NewButton(Actions, 'Continue', bkPrimary, @ContinueClicked);
   FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
   AddDivider(Self, alBottom);
@@ -276,6 +287,20 @@ begin
     Exit;
   FOnHistory(Self);
   RefreshView;
+end;
+
+procedure TMainForm.OptionsClicked(Sender: TObject);
+var
+  Origin: TPoint;
+begin
+  Origin := FOptionsButton.ClientToScreen(Point(0, 0));
+  FOptions.PopUp(Origin.X, Origin.Y);
+end;
+
+procedure TMainForm.BindMultipleSetting(AChecked: Boolean; AOnToggle: TNotifyEvent);
+begin
+  FMultipleItem.Checked := AChecked;
+  FMultipleItem.OnClick := AOnToggle;
 end;
 
 procedure TMainForm.RefreshTabs;

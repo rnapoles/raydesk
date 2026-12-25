@@ -5,7 +5,8 @@ unit App.Composition;
 interface
 
 uses
-  SysUtils, Classes, Contnrs, App.Settings, App.ServerCore,
+  SysUtils, Classes, Contnrs, Menus, fpjson, App.Settings, App.ServerCore,
+  Instance.SingleInstance, Formatting.Html,
   Domain.Entry, Domain.EntryQuery, UI.MainForm, UI.HistoryForm;
 
 type
@@ -15,20 +16,28 @@ type
     FSettings: TAppSettings;
     FCore: TServerCore;
     FForm: TMainForm;
+    FInstance: ISingleInstance;
+    procedure ShowRequested(Sender: TObject);
+    procedure MessageReceived(const AMessage: string);
+    procedure PostMessageEntry(const AMessage: string);
+    procedure MultipleToggled(Sender: TObject);
     procedure RestoreArchive;
     procedure HistoryRequested(Sender: TObject);
   public
     { The settings stay owned by the caller. }
-    constructor Create(ASettings: TAppSettings);
+    constructor Create(ASettings: TAppSettings; const AInstance: ISingleInstance);
     destructor Destroy; override;
-    procedure Attach(AForm: TMainForm);
+    { AStartMessage is shown when this copy was launched with --message. }
+    procedure Attach(AForm: TMainForm; const AStartMessage: string);
   end;
 
 implementation
 
-constructor TApplicationComposition.Create(ASettings: TAppSettings);
+constructor TApplicationComposition.Create(ASettings: TAppSettings;
+  const AInstance: ISingleInstance);
 begin
   inherited Create;
+  FInstance := AInstance;
   FSettings := ASettings;
   FCore := TServerCore.Create(FSettings);
 end;
@@ -81,14 +90,64 @@ begin
   end;
 end;
 
-procedure TApplicationComposition.Attach(AForm: TMainForm);
+procedure TApplicationComposition.ShowRequested(Sender: TObject);
+begin
+  FForm.ShowApp;
+end;
+
+procedure TApplicationComposition.PostMessageEntry(const AMessage: string);
+var
+  Request: TJSONObject;
+  Id: TGUID;
+  Html: string;
+begin
+  CreateGUID(Id);
+  Html := StringReplace(THtml.Escape(AMessage), #10, '<br>', [rfReplaceAll]);
+  Request := TJSONObject.Create(['uuid', GUIDToString(Id), 'payloads',
+    TJSONArray.Create([TJSONObject.Create(['type', 'custom', 'content',
+    TJSONObject.Create(['label', 'Message', 'content', Html])])])]);
+  try
+    FCore.Post(Request.AsJSON);
+  finally
+    Request.Free;
+  end;
+end;
+
+procedure TApplicationComposition.MessageReceived(const AMessage: string);
+begin
+  PostMessageEntry(AMessage);
+  FForm.ShowApp;
+end;
+
+procedure TApplicationComposition.MultipleToggled(Sender: TObject);
+var
+  Item: TMenuItem;
+begin
+  Item := Sender as TMenuItem;
+  try
+    FSettings.SaveAllowMultiple(Item.Checked);
+  except
+    on E: Exception do
+    begin
+      Item.Checked := FSettings.AllowMultiple;
+      FForm.Notify('Setting not saved: ' + E.Message);
+    end;
+  end;
+end;
+
+procedure TApplicationComposition.Attach(AForm: TMainForm;
+  const AStartMessage: string);
 begin
   FForm := AForm;
   RestoreArchive;
   if FCore.History <> nil then
     AForm.OnHistory := @HistoryRequested;
   FCore.Start(AForm);
+  AForm.BindMultipleSetting(FSettings.AllowMultiple, @MultipleToggled);
   AForm.Connect(FCore);
+  if AStartMessage <> '' then
+    PostMessageEntry(AStartMessage);
+  FInstance.Listen(@ShowRequested, @MessageReceived);
 end;
 
 end.

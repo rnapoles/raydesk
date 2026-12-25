@@ -34,6 +34,28 @@ bitness. Download it from sqlite.org.
 pause and filter options belong to the CLI only and are rejected. On Windows, help
 and errors appear in a dialog.
 
+## Single instance
+
+Starting RayDesk again restores the running window and exits. The scope is one
+instance per user.
+
+    RayDesk                                 # restores the running copy
+    RayDesk --message "deploy finished"     # shows the text in it
+    RayDesk --multiple --port 8000 --no-db  # a second, independent copy
+
+To always allow copies, use **Options > Allow multiple instances**, or set
+`allow_multiple=1` under `[app]` in `raydesk.ini`. Each copy needs its own port;
+use `--db` or `--no-db` so copies do not share the history file.
+
+In code (`Instance.SingletonApplication`):
+
+    App := TSingletonApplication.Create(GetAppConfigDir(False), AllowMultiple);
+    if App.IsRunning then
+    begin
+      ExitCode := Ord(not App.ShowRunning);  // or App.SendMessage('text')
+      Exit;
+    end;
+
 ## Command line server
 
     raydesk-cli                                   # listen on 23517 and print entries
@@ -106,6 +128,7 @@ One class or interface per unit under `src/`:
 - `processing`: request decoding and payload handlers (`IPayloadHandler`)
 - `server`: HTTP thread, router and routes (`IRoute`)
 - `persistence`: SQLite wrapper and entry repository
+- `instance`: single instance lock and messaging
 - `app`: settings, paths and composition (`App.ServerCore` is shared)
 - `ui`: main form, history window, tabs, list, color bar, tray
 - `cli`: options, commands and console output
@@ -120,8 +143,10 @@ To support a new payload type, add a formatter and register it in
 ## Verification and limits
 
 - Built and tested on Ubuntu 24.04 (GTK2) with FPC 3.2.2 and Lazarus 3.0.
-- Both programs also cross-compile to Windows x64 from Linux, but the Windows
-  executables were not run, and `Makefile.win` was only dry-run with GNU make.
+- Version 1.2.0 cross-compiled to Windows x64 from Linux, but those executables
+  were not run, and `Makefile.win` was only dry-run with GNU make.
+- The single-instance code was tested on Linux only; its Windows branch
+  (named pipe, foreground handover) was not compiled.
 - macOS has not been built.
 - Laravel payloads were tested with simulated data, not with a Laravel application.
 - The live view keeps the latest 2000 entries; the History window shows 500 at a time.
