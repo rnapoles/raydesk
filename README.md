@@ -1,27 +1,13 @@
 # RayDesk
 
-A desktop receiver for the `ray()` PHP library, written with Free Pascal, LCL,
-fpjson and `TFPHTTPServer` running in a `TThread`.
+**RayDesk** is a cross-language desktop debugging companion that brings the simplicity of `console.log()` and `dump()` into a unified workspace for Laravel, PHP, JavaScript, and more.
 
-## Build
+Send anything to Ray — HTML, arrays, database queries, Markdown, and more. Inspect, explore, and interact with your output in real time.
 
-Requirements: FPC 3.2.2+, Lazarus 3.0+ (with the bundled `TurboPowerIPro` package)
-and the SQLite 3 runtime library.
+PHP developers also get performance profiling and execution pausing for deeper debugging and runtime inspection.
 
-Linux (`sudo apt install fpc lazarus libsqlite3-0 make`):
 
-    make            # bin/RayDesk and bin/raydesk-cli
-    make cli        # only the command line server
-    make test       # CLI smoke tests (needs curl)
-    sudo make install
-
-Windows, with MinGW's make:
-
-    mingw32-make -f Makefile.win
-    mingw32-make -f Makefile.win LAZBUILD=D:/lazarus/lazbuild.exe SQLITE_DLL=C:/tools/sqlite3.dll
-
-`sqlite3.dll` must sit next to the executables (or be on `PATH`) and match their
-bitness. Download it from sqlite.org.
+![Screenshot of LLMux](docs/screenshots/screenshot-01.png)
 
 ## Desktop app arguments
 
@@ -161,23 +147,28 @@ One class or interface per unit under `src/`:
 To support a new payload type, add a formatter and register it in
 `App.ServerCore.pas` before the generic one.
 
+## Build
+
+Requirements: FPC 3.2.2+, Lazarus 3.0+ (with the bundled `TurboPowerIPro` package)
+and the SQLite 3 runtime library.
+
+Linux (`sudo apt install fpc lazarus libsqlite3-0 make`):
+
+    make            # bin/RayDesk and bin/raydesk-cli
+    make cli        # only the command line server
+    make test       # CLI smoke tests (needs curl)
+    sudo make install
+
+Windows, with MinGW's make:
+
+    mingw32-make -f Makefile.win
+    mingw32-make -f Makefile.win LAZBUILD=D:/lazarus/lazbuild.exe SQLITE_DLL=C:/tools/sqlite3.dll
+
+`sqlite3.dll` must sit next to the executables (or be on `PATH`) and match their
+bitness. Download it from sqlite.org.
+
 ## Test
 
-    RAY_AUTOLOAD=/path/to/vendor/autoload.php php tests/send_demo.php --pause
-    RAY_AUTOLOAD=/path/to/vendor/autoload.php php tests/send_images.php [url-or-path ...]
+    php tests/send_demo.php --pause
+    php tests/send_images.php [url-or-path ...]
 
-## Verification and limits
-
-- Built and tested on Ubuntu 24.04 (GTK2) with FPC 3.2.2 and Lazarus 3.0.
-- Version 1.2.0 cross-compiled to Windows x64 from Linux, but those executables
-  were not run, and `Makefile.win` was only dry-run with GNU make.
-- The single-instance code was tested on Linux only; its Windows branch
-  (named pipe, foreground handover) was not compiled.
-- macOS has not been built.
-- Laravel payloads were tested with simulated data, not with a Laravel application.
-- The live view keeps the latest 2000 entries; the History window shows 500 at a time.
-- Image support was tested on Linux with local HTTP and HTTPS servers, not with
-  public sites. It has not been compiled for Windows or macOS.
-- On Linux desktops without a tray (some GNOME setups), enable a tray extension
-  before closing the window, otherwise it may hide with no visible icon.
-- GTK may print Pango UTF-8 warnings when the viewer shows some non-Latin text.

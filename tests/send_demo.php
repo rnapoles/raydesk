@@ -1,10 +1,13 @@
 <?php
+declare(strict_types=1);
+
+
 /**
  * End-to-end demo using the Ray PHP library.
  *
- * Usage: RAY_AUTOLOAD=/path/to/project/vendor/autoload.php php tests/send_demo.php [--pause]
+ * Usage: php tests/send_demo.php [--pause]
  */
-require getenv('RAY_AUTOLOAD') ?: __DIR__ . '/../vendor/autoload.php';
+require_once('./vendor/autoload.php');
 
 use Spatie\Ray\Payloads\Payload;
 

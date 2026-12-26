@@ -1,0 +1,20 @@
+{
+    "name": "rnapoles/ray-demo",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Rnapoles\\RayDemo\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Reinier Nápoles Martínez",
+            "email": "rnapoles86@gmail.com"
+        }
+    ],
+    "minimum-stability": "dev",
+    "require": {
+        "spatie/ray": "^1.0@dev",
+        "fakerphp/faker": "2.0.x-dev"
+    }
+}

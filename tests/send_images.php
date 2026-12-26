@@ -1,10 +1,13 @@
 <?php
+declare(strict_types=1);
+
 /**
  * Sends every form of ray()->image().
  *
- * Usage: RAY_AUTOLOAD=/path/to/vendor/autoload.php php tests/send_images.php [url-or-path ...]
+ * Usage: php tests/send_images.php [url-or-path ...]
  */
-require getenv('RAY_AUTOLOAD') ?: __DIR__ . '/../vendor/autoload.php';
+require_once('./vendor/autoload.php');
+
 
 // 1x1 PNG
 $pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
