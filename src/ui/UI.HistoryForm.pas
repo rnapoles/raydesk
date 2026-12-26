@@ -9,7 +9,8 @@ uses
   ExtCtrls, Dialogs, LCLType, Domain.Entry, Domain.EntryStore,
   Domain.EntryQuery, Domain.EntryHistory, UI.Theme, UI.ColorBar, UI.SearchBox,
   UI.FlatButton, UI.DetailPage, UI.EntryViewer,
-  UI.ChoiceBox, UI.EntryTable, UI.ThinSplitter, UI.ThemeApplier;
+  UI.ChoiceBox, UI.EntryTable, UI.ThinSplitter, UI.ThemeApplier,
+  UI.ScrollHost, UI.GridScrollTarget, UI.HtmlScrollTarget;
 
 type
   { Browses, filters and deletes the stored entries. }
@@ -160,6 +161,7 @@ procedure THistoryForm.BuildContent;
 var
   Actions: TPanel;
   Splitter: TThinSplitter;
+  ListHost, ViewHost: TScrollHost;
 begin
   Actions := NewPanel(alBottom, 56);
   FCount := TLabel.Create(Self);
@@ -172,22 +174,26 @@ begin
   AddButton(Actions, 'Refresh', bkSecondary, @RefreshClicked);
 
   FList := TEntryTable.Create(Self);
-  FList.Top := 200;
-  FList.Height := 260;
-  FList.Parent := Self;
-  FList.Align := alTop;
   FList.OnPick := @RowSelected;
+  ListHost := TScrollHost.Create(Self);
+  ListHost.Top := 200;
+  ListHost.Height := 260;
+  ListHost.Parent := Self;
+  ListHost.Align := alTop;
+  ListHost.Attach(TGridScrollTarget.Create(FList));
 
   Splitter := TThinSplitter.Create(Self);
-  Splitter.Top := FList.Top + FList.Height + 1;
+  Splitter.Top := ListHost.Top + ListHost.Height + 1;
   Splitter.Parent := Self;
   Splitter.Align := alTop;
   Splitter.Height := 7;
 
   FViewer := TEntryViewer.Create(Self);
-  FViewer.Parent := Self;
-  FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
+  ViewHost := TScrollHost.Create(Self);
+  ViewHost.Parent := Self;
+  ViewHost.Align := alClient;
+  ViewHost.Attach(THtmlScrollTarget.Create(FViewer));
 end;
 
 procedure THistoryForm.FillChoices(AChoice: TChoiceBox; const AFirst: string;

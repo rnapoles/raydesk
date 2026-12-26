@@ -5,7 +5,7 @@ unit UI.EntryTable;
 interface
 
 uses
-  Classes, SysUtils, Types, Contnrs, Controls, Graphics, Grids, Domain.Entry,
+  Classes, SysUtils, Types, Contnrs, Controls, Graphics, StdCtrls, Grids, Domain.Entry,
   UI.Theme, UI.Palette, UI.Themeable;
 
 type
@@ -51,6 +51,7 @@ begin
   Options := [goRowSelect, goRangeSelect, goColSizing, goThumbTracking];
   RangeSelectMode := rsmMulti;
   BorderStyle := bsNone;
+  ScrollBars := ssNone;
   Flat := True;
   FocusRectVisible := False;
   DefaultDrawing := False;

@@ -10,7 +10,7 @@ uses
   Processing.UiSignals, App.ServerCore, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
   UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
   UI.ThinSplitter, UI.EntryViewer, UI.DetailHeader, UI.ThemeSwitch,
-  UI.ThemeApplier;
+  UI.ThemeApplier, UI.ScrollHost, UI.ListScrollTarget, UI.HtmlScrollTarget;
 
 type
   { View only: it renders the store and forwards user actions to it. }
@@ -229,6 +229,7 @@ var
   Sidebar, Footer: TPanel;
   Splitter: TThinSplitter;
   ClearButton: TFlatButton;
+  Host: TScrollHost;
 begin
   Sidebar := NewPanel(Self, alLeft, 370);
   Footer := NewPanel(Sidebar, alBottom, 52);
@@ -243,10 +244,12 @@ begin
   FStatus.AutoSize := False;
   FStatus.BorderSpacing.Left := 14;
   FList := TEntryList.Create(Self);
-  FList.Parent := Sidebar;
-  FList.Align := alClient;
-  FList.BorderSpacing.Top := 6;
   FList.OnSelectionChange := @SelectionChanged;
+  Host := TScrollHost.Create(Self);
+  Host.Parent := Sidebar;
+  Host.Align := alClient;
+  Host.BorderSpacing.Top := 6;
+  Host.Attach(TListScrollTarget.Create(FList));
   Splitter := TThinSplitter.Create(Self);
   Splitter.Left := Sidebar.Width + 1;
   Splitter.Parent := Self;
@@ -258,6 +261,7 @@ end;
 procedure TMainForm.BuildDetail;
 var
   Detail, Actions: TPanel;
+  Host: TScrollHost;
 begin
   Detail := NewPanel(Self, alClient, 400);
   FHeader := TDetailHeader.Create(Self);
@@ -271,10 +275,12 @@ begin
   FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
   AddDivider(Detail, alTop);
   FViewer := TEntryViewer.Create(Self);
-  FViewer.Parent := Detail;
-  FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
-  FViewer.BorderSpacing.Left := 8;
+  Host := TScrollHost.Create(Self);
+  Host.Parent := Detail;
+  Host.Align := alClient;
+  Host.BorderSpacing.Left := 8;
+  Host.Attach(THtmlScrollTarget.Create(FViewer));
 end;
 
 procedure TMainForm.BuildBody;
