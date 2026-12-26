@@ -18,9 +18,13 @@ type
     DatabaseFile: string;  // empty disables persistence
     RetentionDays: Integer; // 0 keeps everything
     AllowMultiple: Boolean;
+    DarkMode: Boolean;
     constructor Create(const AFileName: string);
     { Writes only this key, so command line overrides are never persisted. }
     procedure SaveAllowMultiple(AValue: Boolean);
+    procedure SaveDarkMode(AValue: Boolean);
+  private
+    procedure SaveFlag(const ASection, AKey: string; AValue: Boolean);
   end;
 
 implementation
@@ -42,24 +46,36 @@ begin
     DatabaseFile := Ini.ReadString('history', 'database', TAppPaths.DatabaseFile);
     RetentionDays := Ini.ReadInteger('history', 'retention_days', 0);
     AllowMultiple := Ini.ReadBool('app', 'allow_multiple', False);
+    DarkMode := Ini.ReadBool('app', 'dark_mode', False);
   finally
     Ini.Free;
   end;
 end;
 
-procedure TAppSettings.SaveAllowMultiple(AValue: Boolean);
+procedure TAppSettings.SaveFlag(const ASection, AKey: string; AValue: Boolean);
 var
   Ini: TIniFile;
 begin
   ForceDirectories(ExtractFilePath(ExpandFileName(FFileName)));
   Ini := TIniFile.Create(FFileName);
   try
-    Ini.WriteBool('app', 'allow_multiple', AValue);
+    Ini.WriteBool(ASection, AKey, AValue);
     Ini.UpdateFile;
   finally
     Ini.Free;
   end;
+end;
+
+procedure TAppSettings.SaveAllowMultiple(AValue: Boolean);
+begin
+  SaveFlag('app', 'allow_multiple', AValue);
   AllowMultiple := AValue;
+end;
+
+procedure TAppSettings.SaveDarkMode(AValue: Boolean);
+begin
+  SaveFlag('app', 'dark_mode', AValue);
+  DarkMode := AValue;
 end;
 
 end.

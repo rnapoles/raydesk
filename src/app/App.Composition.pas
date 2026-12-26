@@ -7,7 +7,7 @@ interface
 uses
   SysUtils, Classes, Contnrs, Menus, fpjson, App.Settings, App.ServerCore,
   Instance.SingleInstance, Formatting.Html,
-  Domain.Entry, Domain.EntryQuery, UI.MainForm, UI.HistoryForm;
+  Domain.Entry, Domain.EntryQuery, UI.MainForm, UI.HistoryForm, UI.Theme;
 
 type
   { Composition root of the desktop application. }
@@ -22,6 +22,7 @@ type
     procedure PostMessageEntry(const AMessage: string);
     procedure MultipleToggled(Sender: TObject);
     procedure RestoreArchive;
+    procedure ThemeChanged(Sender: TObject);
     procedure HistoryRequested(Sender: TObject);
   public
     { The settings stay owned by the caller. }
@@ -44,8 +45,25 @@ end;
 
 destructor TApplicationComposition.Destroy;
 begin
+  TTheme.Unsubscribe(@ThemeChanged);
   FCore.Free;
   inherited Destroy;
+end;
+
+{ Remembers the choice; a read-only configuration only loses the preference. }
+procedure TApplicationComposition.ThemeChanged(Sender: TObject);
+begin
+  if TTheme.IsDark = FSettings.DarkMode then
+    Exit;
+  try
+    FSettings.SaveDarkMode(TTheme.IsDark);
+  except
+    on E: Exception do
+    begin
+      FSettings.DarkMode := TTheme.IsDark;
+      FForm.Notify('Theme not saved: ' + E.Message);
+    end;
+  end;
 end;
 
 procedure TApplicationComposition.RestoreArchive;
@@ -139,6 +157,8 @@ procedure TApplicationComposition.Attach(AForm: TMainForm;
   const AStartMessage: string);
 begin
   FForm := AForm;
+  TTheme.SetDark(FSettings.DarkMode, False);
+  TTheme.Subscribe(@ThemeChanged);
   RestoreArchive;
   if FCore.History <> nil then
     AForm.OnHistory := @HistoryRequested;

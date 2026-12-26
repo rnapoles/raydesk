@@ -49,7 +49,7 @@ begin
   Bitmap := TBitmap.Create;
   try
     Bitmap.SetSize(24, 24);
-    Bitmap.Canvas.Brush.Color := TTheme.Accent;
+    Bitmap.Canvas.Brush.Color := TTheme.Colors.Accent;
     Bitmap.Canvas.FillRect(0, 0, 24, 24);
     Bitmap.Canvas.Brush.Color := clWhite;
     Bitmap.Canvas.Ellipse(7, 7, 17, 17);

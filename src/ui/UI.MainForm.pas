@@ -9,7 +9,8 @@ uses
   LCLType, Menus, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
   Processing.UiSignals, App.ServerCore, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
   UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
-  UI.ThinSplitter, UI.EntryViewer;
+  UI.ThinSplitter, UI.EntryViewer, UI.DetailHeader, UI.ThemeSwitch,
+  UI.ThemeApplier;
 
 type
   { View only: it renders the store and forwards user actions to it. }
@@ -26,6 +27,7 @@ type
     FSearch: TSearchBox;
     FList: TEntryList;
     FViewer: TEntryViewer;
+    FHeader: TDetailHeader;
     FStatus: TLabel;
     FArchiveButton, FCopyButton, FContinueButton, FStopButton: TFlatButton;
     FTimer: TTimer;
@@ -35,6 +37,9 @@ type
     FSeenRevision: Integer;
     FSeenScreen: string;
     function NewPanel(AParent: TWinControl; AAlign: TAlign; ASize: Integer): TPanel;
+    procedure ThemeChanged(Sender: TObject);
+    procedure BuildSidebar;
+    procedure BuildDetail;
     function NewButton(AParent: TWinControl; const ACaption: string;
       AKind: TButtonKind; AHandler: TNotifyEvent): TFlatButton;
     procedure AddDivider(AParent: TWinControl; AAlign: TAlign);
@@ -85,11 +90,10 @@ constructor TMainForm.Create(AOwner: TComponent);
 begin
   inherited CreateNew(AOwner);
   Caption := 'RayDesk';
-  SetBounds(0, 0, 1060, 680);
+  SetBounds(0, 0, 1120, 720);
   Position := poScreenCenter;
-  Color := TTheme.Background;
-  Constraints.MinWidth := 720;
-  Constraints.MinHeight := 420;
+  Constraints.MinWidth := 780;
+  Constraints.MinHeight := 460;
   FFilter := TEntryFilter.Create;
   BuildHeader;
   BuildBody;
@@ -102,10 +106,13 @@ begin
   FTimer.Enabled := False;
   FTimer.Interval := 100;
   FTimer.OnTimer := @TimerTick;
+  ThemeChanged(nil);
+  TTheme.Subscribe(@ThemeChanged);
 end;
 
 destructor TMainForm.Destroy;
 begin
+  TTheme.Unsubscribe(@ThemeChanged);
   Application.RemoveAsyncCalls(Self);
   FFilter.Free;
   inherited Destroy;
@@ -117,7 +124,6 @@ begin
   Result := TPanel.Create(Self);
   Result.Parent := AParent;
   Result.BevelOuter := bvNone;
-  Result.Color := TTheme.Surface;
   Result.Width := ASize;
   Result.Height := ASize;
   Result.Align := AAlign;
@@ -133,9 +139,9 @@ begin
   Result.Kind := AKind;
   Result.AutoSize := True;
   Result.Align := alLeft;
-  Result.BorderSpacing.Left := 10;
-  Result.BorderSpacing.Top := 11;
-  Result.BorderSpacing.Bottom := 11;
+  Result.BorderSpacing.Left := 8;
+  Result.BorderSpacing.Top := 9;
+  Result.BorderSpacing.Bottom := 9;
   Result.OnClick := AHandler;
 end;
 
@@ -145,35 +151,70 @@ var
   Line: TShape;
 begin
   Line := TShape.Create(Self);
-  Line.Pen.Color := TTheme.Border;
-  Line.Brush.Color := TTheme.Border;
   Line.Height := 1;
   if AAlign = alBottom then
-    Line.Top := ClientHeight
+    Line.Top := 0
   else
     Line.Top := 1000;
   Line.Parent := AParent;
   Line.Align := AAlign;
 end;
 
+{ Application level: identity, filters, history, options and appearance. }
 procedure TMainForm.BuildHeader;
 var
   Toolbar: TPanel;
+  Brand: TLabel;
+
+  procedure PlaceRight(AControl: TControl; AMargin: Integer);
+  begin
+    AControl.Left := Toolbar.ControlCount * 1000;
+    AControl.Parent := Toolbar;
+    AControl.Align := alRight;
+    AControl.BorderSpacing.Right := AMargin;
+    AControl.BorderSpacing.Top := 15;
+    AControl.BorderSpacing.Bottom := 15;
+  end;
+
+  function HeaderButton(const ACaption: string; AHandler: TNotifyEvent): TFlatButton;
+  begin
+    Result := TFlatButton.Create(Self);
+    Result.Caption := ACaption;
+    Result.Kind := bkGhost;
+    Result.AutoSize := True;
+    Result.OnClick := AHandler;
+    PlaceRight(Result, 4);
+  end;
+
 begin
-  Toolbar := NewPanel(Self, alTop, 60);
-  FColors := TColorBar.Create(Self);
-  FColors.Parent := Toolbar;
-  FColors.Align := alRight;
-  FColors.BorderSpacing.Right := 12;
-  FColors.OnSelect := @FilterChanged;
+  Toolbar := NewPanel(Self, alTop, 64);
+  Toolbar.TabOrder := 0;
+  Brand := TLabel.Create(Self);
+  Brand.Parent := Toolbar;
+  Brand.Caption := 'RayDesk';
+  Brand.Tag := 1;
+  Brand.Font.Size := 14;
+  Brand.Font.Style := [fsBold];
+  Brand.Layout := tlCenter;
+  Brand.Align := alLeft;
+  Brand.BorderSpacing.Left := 18;
+  Brand.BorderSpacing.Right := 12;
+
   FSearch := TSearchBox.Create(Self);
   FSearch.Parent := Toolbar;
   FSearch.Align := alClient;
-  FSearch.BorderSpacing.Left := 12;
-  FSearch.BorderSpacing.Right := 12;
-  FSearch.BorderSpacing.Top := 12;
-  FSearch.BorderSpacing.Bottom := 12;
+  FSearch.BorderSpacing.Left := 8;
+  FSearch.BorderSpacing.Right := 8;
+  FSearch.BorderSpacing.Top := 14;
+  FSearch.BorderSpacing.Bottom := 14;
   FSearch.OnChange := @FilterChanged;
+
+  FColors := TColorBar.Create(Self);
+  FColors.OnSelect := @FilterChanged;
+  PlaceRight(FColors, 8);
+  FHistoryButton := HeaderButton('History', @HistoryClicked);
+  FOptionsButton := HeaderButton('Options', @OptionsClicked);
+  PlaceRight(TThemeSwitch.Create(Self), 12);
 
   FTabs := TTabStrip.Create(Self);
   FTabs.Top := Toolbar.Height;
@@ -183,47 +224,82 @@ begin
   AddDivider(Self, alTop);
 end;
 
-procedure TMainForm.BuildBody;
+procedure TMainForm.BuildSidebar;
 var
-  Actions, Sidebar: TPanel;
+  Sidebar, Footer: TPanel;
   Splitter: TThinSplitter;
+  ClearButton: TFlatButton;
 begin
-  Actions := NewPanel(Self, alBottom, 56);
+  Sidebar := NewPanel(Self, alLeft, 370);
+  Footer := NewPanel(Sidebar, alBottom, 52);
+  AddDivider(Sidebar, alBottom);
+  ClearButton := NewButton(Footer, 'Clear tab', bkGhost, @ClearClicked);
+  ClearButton.Align := alRight;
+  ClearButton.BorderSpacing.Right := 8;
   FStatus := TLabel.Create(Self);
-  FStatus.Parent := Actions;
-  FStatus.Align := alRight;
+  FStatus.Parent := Footer;
+  FStatus.Align := alClient;
   FStatus.Layout := tlCenter;
-  FStatus.BorderSpacing.Right := 14;
-
-  FArchiveButton := NewButton(Actions, 'Archive', bkSecondary, @ArchiveClicked);
-  FCopyButton := NewButton(Actions, 'Copy text', bkSecondary, @CopyClicked);
-  NewButton(Actions, 'Clear tab', bkGhost, @ClearClicked);
-  FHistoryButton := NewButton(Actions, 'History', bkGhost, @HistoryClicked);
-  FOptionsButton := NewButton(Actions, 'Options', bkGhost, @OptionsClicked);
-  FOptions := TPopupMenu.Create(Self);
-  FMultipleItem := TMenuItem.Create(FOptions);
-  FMultipleItem.Caption := 'Allow multiple instances';
-  FMultipleItem.AutoCheck := True;
-  FOptions.Items.Add(FMultipleItem);
-  FContinueButton := NewButton(Actions, 'Continue', bkPrimary, @ContinueClicked);
-  FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
-  AddDivider(Self, alBottom);
-
-  Sidebar := NewPanel(Self, alLeft, 390);
+  FStatus.AutoSize := False;
+  FStatus.BorderSpacing.Left := 14;
   FList := TEntryList.Create(Self);
   FList.Parent := Sidebar;
   FList.Align := alClient;
+  FList.BorderSpacing.Top := 6;
   FList.OnSelectionChange := @SelectionChanged;
   Splitter := TThinSplitter.Create(Self);
   Splitter.Left := Sidebar.Width + 1;
   Splitter.Parent := Self;
   Splitter.Align := alLeft;
-  Splitter.Width := 5;
+  Splitter.Width := 7;
+end;
 
+{ Everything that acts on the selected entry sits with that entry. }
+procedure TMainForm.BuildDetail;
+var
+  Detail, Actions: TPanel;
+begin
+  Detail := NewPanel(Self, alClient, 400);
+  FHeader := TDetailHeader.Create(Self);
+  FHeader.Parent := Detail;
+  FHeader.Align := alTop;
+  Actions := NewPanel(Detail, alTop, 52);
+  Actions.Top := FHeader.Height;
+  FCopyButton := NewButton(Actions, 'Copy text', bkSecondary, @CopyClicked);
+  FArchiveButton := NewButton(Actions, 'Archive', bkSecondary, @ArchiveClicked);
+  FContinueButton := NewButton(Actions, 'Continue', bkPrimary, @ContinueClicked);
+  FStopButton := NewButton(Actions, 'Stop script', bkDanger, @StopClicked);
+  AddDivider(Detail, alTop);
   FViewer := TEntryViewer.Create(Self);
-  FViewer.Parent := Self;
+  FViewer.Parent := Detail;
   FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
+  FViewer.BorderSpacing.Left := 8;
+end;
+
+procedure TMainForm.BuildBody;
+begin
+  FOptions := TPopupMenu.Create(Self);
+  FMultipleItem := TMenuItem.Create(FOptions);
+  FMultipleItem.Caption := 'Allow multiple instances';
+  FMultipleItem.AutoCheck := True;
+  FOptions.Items.Add(FMultipleItem);
+  BuildSidebar;
+  BuildDetail;
+end;
+
+procedure TMainForm.ThemeChanged(Sender: TObject);
+var
+  Scroll: Integer;
+begin
+  Color := TTheme.Colors.Surface;
+  TThemeApplier.Apply(Self);
+  { The page is rebuilt once, when the colours have settled. }
+  if (FStore = nil) or TTheme.Animating then
+    Exit;
+  Scroll := FViewer.VScrollPos;
+  ShowSelected;
+  FViewer.VScrollPos := Scroll;
 end;
 
 { Focus starts on the list, so the search placeholder stays readable. }
@@ -237,11 +313,15 @@ end;
 procedure TMainForm.ShortcutPressed(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
-  if (Key = VK_F) and (Shift * [ssCtrl, ssMeta] <> []) then
-  begin
-    FSearch.Activate;
-    Key := 0;
+  if Shift * [ssCtrl, ssMeta] = [] then
+    Exit;
+  case Key of
+    VK_F: FSearch.Activate;
+    VK_T: TTheme.Toggle;
+  else
+    Exit;
   end;
+  Key := 0;
 end;
 
 procedure TMainForm.Connect(ACore: TServerCore);
@@ -273,9 +353,9 @@ begin
     Status := Format('●  Port %d  |  %d entries', [FCore.Settings.Port, FStore.Count]);
   end;
   if Problem then
-    FStatus.Font.Color := TTheme.Danger
+    FStatus.Font.Color := TTheme.Colors.Danger
   else
-    FStatus.Font.Color := TTheme.Muted;
+    FStatus.Font.Color := TTheme.Colors.Muted;
   if FStatus.Caption <> Status then
     FStatus.Caption := Status;
 end;
@@ -341,6 +421,7 @@ var
 begin
   Entry := FList.Selected;
   Html := TDetailPage.Build(Entry, (FFilter.Text <> '') or (FFilter.Color <> ''));
+  FHeader.Describe(Entry);
   if Entry <> nil then
     FViewer.Present(Html, Entry.SourceFile)
   else
@@ -454,10 +535,7 @@ end;
 
 procedure TMainForm.ScreenColor(const AColor: string);
 begin
-  if AColor = '' then
-    FTabs.Underline := TTheme.Accent
-  else
-    FTabs.Underline := TTheme.ByName(AColor);
+  FTabs.UnderlineName := AColor;
 end;
 
 end.

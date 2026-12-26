@@ -5,16 +5,16 @@ unit UI.FlatButton;
 interface
 
 uses
-  Classes, Types, Controls, Graphics, LCLType, UI.Theme, UI.ShapePainter;
+  Classes, Types, Controls, Graphics, LCLType, UI.Theme, UI.Palette, UI.Palettes,
+  UI.ShapePainter, UI.ThemedControl;
 
 type
   TButtonKind = (bkSecondary, bkPrimary, bkDanger, bkGhost);
 
   { Themed button with hover, pressed, disabled and keyboard focus states. }
-  TFlatButton = class(TCustomControl)
+  TFlatButton = class(TThemedControl)
   private
     FKind: TButtonKind;
-    FHovered: Boolean;
     FPressed: Boolean;
     procedure SetKind(AValue: TButtonKind);
   protected
@@ -22,14 +22,10 @@ type
     procedure CalculatePreferredSize(var PreferredWidth, PreferredHeight: Integer;
       WithThemeSpace: Boolean); override;
     procedure TextChanged; override;
-    procedure MouseEnter; override;
     procedure MouseLeave; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure KeyUp(var Key: Word; Shift: TShiftState); override;
-    procedure DoEnter; override;
-    procedure DoExit; override;
-    procedure EnabledChanged; override;
   public
     constructor Create(AOwner: TComponent); override;
     property Kind: TButtonKind write SetKind;
@@ -63,7 +59,7 @@ begin
   Measure := TBitmap.Create;
   try
     Measure.Canvas.Font := Font;
-    PreferredWidth := Measure.Canvas.TextWidth(Caption) + 32;
+    PreferredWidth := Measure.Canvas.TextWidth(Caption) + 30;
   finally
     Measure.Free;
   end;
@@ -80,51 +76,62 @@ end;
 
 procedure TFlatButton.Paint;
 var
-  Fill, Line, Ink: TColor;
+  Colors: TPalette;
+  Fill, HoverFill, Line, Ink: TColor;
   Size: TSize;
 begin
-  Fill := TTheme.Surface;
-  Line := TTheme.Border;
-  Ink := TTheme.Ink;
+  Colors := TTheme.Colors;
+  Fill := Colors.Surface;
+  HoverFill := Colors.Hover;
+  Line := Colors.ControlBorder;
+  Ink := Colors.Ink;
   case FKind of
     bkPrimary:
       begin
-        Fill := TTheme.Accent;
+        Fill := Colors.Accent;
+        HoverFill := Colors.AccentHover;
         Line := Fill;
-        Ink := TTheme.Surface;
+        Ink := Colors.OnAccent;
       end;
     bkDanger:
       begin
-        Line := TTheme.DangerBorder;
-        Ink := TTheme.Danger;
+        HoverFill := Colors.DangerHover;
+        Line := Colors.Danger;
+        Ink := Colors.Danger;
       end;
     bkGhost:
       begin
-        Line := TTheme.Surface;
-        Ink := TTheme.Muted;
+        Line := Colors.Surface;
+        Ink := Colors.Muted;
       end;
   end;
-  if Enabled and (FHovered or FPressed) then
-    case FKind of
-      bkPrimary: Fill := TTheme.AccentHover;
-      bkDanger: Fill := TTheme.DangerHover;
-    else
-      Fill := TTheme.Hover;
-    end;
-  if Enabled and FPressed and (FKind <> bkPrimary) then
-    Fill := TTheme.Border;
-  if not Enabled then
+  if Enabled then
   begin
-    Fill := TTheme.Surface;
-    Line := TTheme.Border;
-    Ink := TTheme.Disabled;
+    Fill := TPalettes.Mix(Fill, HoverFill, Glow);
+    if FKind in [bkPrimary, bkGhost] then
+      Line := Fill;
+    if FPressed then
+      Fill := TPalettes.Mix(Fill, Colors.Ink, 0.12);
+  end
+  else
+  begin
+    Fill := Colors.Raised;
+    Line := Colors.Border;
+    Ink := Colors.Disabled;
   end;
-  if Focused then
-    Line := TTheme.Accent;
 
-  Canvas.Brush.Color := TTheme.Surface;
+  Canvas.Brush.Color := Colors.Surface;
   Canvas.FillRect(ClientRect);
-  TShapePainter.RoundRect(Canvas, ClientRect, 8, Fill, Line, TTheme.Surface);
+  if Focused then
+  begin
+    { A two pixel ring, separated from the button so it shows on any fill. }
+    TShapePainter.RoundRect(Canvas, ClientRect, 10, Colors.Accent, Colors.Accent, Colors.Surface);
+    TShapePainter.RoundRect(Canvas, Rect(2, 2, Width - 2, Height - 2), 8,
+      Colors.Surface, Colors.Surface, Colors.Accent);
+    TShapePainter.RoundRect(Canvas, Rect(3, 3, Width - 3, Height - 3), 7, Fill, Line, Colors.Surface);
+  end
+  else
+    TShapePainter.RoundRect(Canvas, ClientRect, 9, Fill, Line, Colors.Surface);
   Canvas.Font := Font;
   Canvas.Font.Color := Ink;
   Canvas.Brush.Style := bsClear;
@@ -132,19 +139,10 @@ begin
   Canvas.TextOut((Width - Size.cx) div 2, (Height - Size.cy) div 2, Caption);
 end;
 
-procedure TFlatButton.MouseEnter;
-begin
-  inherited MouseEnter;
-  FHovered := True;
-  Invalidate;
-end;
-
 procedure TFlatButton.MouseLeave;
 begin
-  inherited MouseLeave;
-  FHovered := False;
   FPressed := False;
-  Invalidate;
+  inherited MouseLeave;
 end;
 
 procedure TFlatButton.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -167,24 +165,6 @@ begin
   inherited KeyUp(Key, Shift);
   if (Key = VK_RETURN) or (Key = VK_SPACE) then
     Click;
-end;
-
-procedure TFlatButton.DoEnter;
-begin
-  inherited DoEnter;
-  Invalidate;
-end;
-
-procedure TFlatButton.DoExit;
-begin
-  inherited DoExit;
-  Invalidate;
-end;
-
-procedure TFlatButton.EnabledChanged;
-begin
-  inherited EnabledChanged;
-  Invalidate;
 end;
 
 end.

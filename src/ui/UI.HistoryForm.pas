@@ -6,9 +6,10 @@ interface
 
 uses
   Classes, SysUtils, DateUtils, Contnrs, Forms, Controls, Graphics, StdCtrls,
-  ExtCtrls, ComCtrls, Dialogs, Domain.Entry, Domain.EntryStore,
+  ExtCtrls, Dialogs, LCLType, Domain.Entry, Domain.EntryStore,
   Domain.EntryQuery, Domain.EntryHistory, UI.Theme, UI.ColorBar, UI.SearchBox,
-  UI.FlatButton, UI.DetailPage, UI.EntryViewer;
+  UI.FlatButton, UI.DetailPage, UI.EntryViewer,
+  UI.ChoiceBox, UI.EntryTable, UI.ThinSplitter, UI.ThemeApplier;
 
 type
   { Browses, filters and deletes the stored entries. }
@@ -19,22 +20,25 @@ type
     FFound: TFPObjectList;
     FSearch: TSearchBox;
     FColors: TColorBar;
-    FKind, FProject, FPeriod: TComboBox;
-    FList: TListView;
+    FKind, FProject, FPeriod: TChoiceBox;
+    FList: TEntryTable;
     FViewer: TEntryViewer;
     FCount: TLabel;
     procedure BuildFilters;
     procedure BuildContent;
-    function NewCombo(AParent: TWinControl): TComboBox;
+    function NewChoice(AParent: TWinControl): TChoiceBox;
+    function NewPanel(AAlign: TAlign; AHeight: Integer): TPanel;
+    procedure ThemeChanged(Sender: TObject);
+    procedure ShortcutPressed(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure AddButton(AParent: TWinControl; const ACaption: string;
       AKind: TButtonKind; AHandler: TNotifyEvent);
-    procedure FillChoices(ACombo: TComboBox; const AFirst: string;
+    procedure FillChoices(AChoice: TChoiceBox; const AFirst: string;
       const AValues: TStringArray);
     function CurrentQuery: TEntryQuery;
     procedure Reload;
     procedure DeleteMatching(AQuery: TEntryQuery);
     procedure FilterChanged(Sender: TObject);
-    procedure RowSelected(Sender: TObject; AItem: TListItem; ASelected: Boolean);
+    procedure RowSelected(Sender: TObject);
     procedure DeleteSelectedClicked(Sender: TObject);
     procedure DeleteFilteredClicked(Sender: TObject);
     procedure RefreshClicked(Sender: TObject);
@@ -62,7 +66,11 @@ begin
   Caption := 'RayDesk history';
   SetBounds(0, 0, 940, 640);
   Position := poOwnerFormCenter;
-  Color := TTheme.Surface;
+  Color := TTheme.Colors.Surface;
+  Constraints.MinWidth := 660;
+  Constraints.MinHeight := 440;
+  KeyPreview := True;
+  OnKeyDown := @ShortcutPressed;
   BuildFilters;
   BuildContent;
   FillChoices(FKind, 'All types', FHistory.Kinds);
@@ -71,54 +79,63 @@ begin
     FPeriod.Items.Add(Period);
   FPeriod.ItemIndex := 0;
   Reload;
+  TThemeApplier.Apply(Self);
+  TTheme.Subscribe(@ThemeChanged);
 end;
 
 destructor THistoryForm.Destroy;
 begin
+  TTheme.Unsubscribe(@ThemeChanged);
   FFound.Free;
   inherited Destroy;
 end;
 
-function THistoryForm.NewCombo(AParent: TWinControl): TComboBox;
+function THistoryForm.NewChoice(AParent: TWinControl): TChoiceBox;
 begin
-  Result := TComboBox.Create(Self);
+  Result := TChoiceBox.Create(Self);
   Result.Left := AParent.ControlCount * 1000;
   Result.Parent := AParent;
-  Result.Style := csDropDownList;
-  Result.Width := 160;
   Result.Align := alLeft;
-  Result.BorderSpacing.Around := 8;
+  Result.BorderSpacing.Left := 12;
+  Result.BorderSpacing.Top := 4;
+  Result.BorderSpacing.Bottom := 12;
   Result.OnChange := @FilterChanged;
+end;
+
+function THistoryForm.NewPanel(AAlign: TAlign; AHeight: Integer): TPanel;
+begin
+  Result := TPanel.Create(Self);
+  Result.BevelOuter := bvNone;
+  Result.Height := AHeight;
+  if AAlign = alBottom then
+    Result.Top := ClientHeight
+  else
+    Result.Top := ControlCount * 100;
+  Result.Parent := Self;
+  Result.Align := AAlign;
 end;
 
 procedure THistoryForm.BuildFilters;
 var
   Top_, Choices: TPanel;
 begin
-  Top_ := TPanel.Create(Self);
-  Top_.Parent := Self;
-  Top_.BevelOuter := bvNone;
-  Top_.Height := 56;
-  Top_.Align := alTop;
+  Top_ := NewPanel(alTop, 60);
   FColors := TColorBar.Create(Self);
   FColors.Parent := Top_;
   FColors.Align := alRight;
+  FColors.BorderSpacing.Right := 12;
   FColors.OnSelect := @FilterChanged;
   FSearch := TSearchBox.Create(Self);
   FSearch.Parent := Top_;
   FSearch.Align := alClient;
-  FSearch.BorderSpacing.Around := 10;
+  FSearch.BorderSpacing.Around := 12;
   FSearch.OnChange := @FilterChanged;
+  Top_.TabOrder := 0;
 
-  Choices := TPanel.Create(Self);
-  Choices.Top := Top_.Height;
-  Choices.Parent := Self;
-  Choices.BevelOuter := bvNone;
-  Choices.Height := 48;
-  Choices.Align := alTop;
-  FKind := NewCombo(Choices);
-  FProject := NewCombo(Choices);
-  FPeriod := NewCombo(Choices);
+  Choices := NewPanel(alTop, 52);
+  FKind := NewChoice(Choices);
+  FProject := NewChoice(Choices);
+  FPeriod := NewChoice(Choices);
 end;
 
 procedure THistoryForm.AddButton(AParent: TWinControl; const ACaption: string;
@@ -142,67 +159,46 @@ end;
 procedure THistoryForm.BuildContent;
 var
   Actions: TPanel;
-  Splitter: TSplitter;
-
-  procedure Column(const ACaption: string; AWidth: Integer);
-  var
-    Item: TListColumn;
-  begin
-    Item := FList.Columns.Add;
-    Item.Caption := ACaption;
-    Item.Width := AWidth;
-  end;
-
+  Splitter: TThinSplitter;
 begin
-  Actions := TPanel.Create(Self);
-  Actions.Parent := Self;
-  Actions.BevelOuter := bvNone;
-  Actions.Height := 54;
-  Actions.Align := alBottom;
+  Actions := NewPanel(alBottom, 56);
   FCount := TLabel.Create(Self);
   FCount.Parent := Actions;
   FCount.Align := alRight;
   FCount.Layout := tlCenter;
-  FCount.BorderSpacing.Right := 14;
+  FCount.BorderSpacing.Right := 16;
   AddButton(Actions, 'Delete selected', bkDanger, @DeleteSelectedClicked);
   AddButton(Actions, 'Delete all matching', bkDanger, @DeleteFilteredClicked);
   AddButton(Actions, 'Refresh', bkSecondary, @RefreshClicked);
 
-  FList := TListView.Create(Self);
-  FList.Top := 110;
-  FList.Parent := Self;
+  FList := TEntryTable.Create(Self);
+  FList.Top := 200;
   FList.Height := 260;
+  FList.Parent := Self;
   FList.Align := alTop;
-  FList.ViewStyle := vsReport;
-  FList.ReadOnly := True;
-  FList.RowSelect := True;
-  FList.MultiSelect := True;
-  Column('Received', 150);
-  Column('Type', 100);
-  Column('Label', 100);
-  Column('Screen', 90);
-  Column('Summary', 470);
-  FList.OnSelectItem := @RowSelected;
+  FList.OnPick := @RowSelected;
 
-  Splitter := TSplitter.Create(Self);
+  Splitter := TThinSplitter.Create(Self);
   Splitter.Top := FList.Top + FList.Height + 1;
   Splitter.Parent := Self;
   Splitter.Align := alTop;
+  Splitter.Height := 7;
 
   FViewer := TEntryViewer.Create(Self);
   FViewer.Parent := Self;
   FViewer.Align := alClient;
+  FViewer.BorderStyle := bsNone;
 end;
 
-procedure THistoryForm.FillChoices(ACombo: TComboBox; const AFirst: string;
+procedure THistoryForm.FillChoices(AChoice: TChoiceBox; const AFirst: string;
   const AValues: TStringArray);
 var
   Value: string;
 begin
-  ACombo.Items.Add(AFirst);
+  AChoice.Items.Add(AFirst);
   for Value in AValues do
-    ACombo.Items.Add(Value);
-  ACombo.ItemIndex := 0;
+    AChoice.Items.Add(Value);
+  AChoice.ItemIndex := 0;
 end;
 
 { The caller frees the result. }
@@ -227,9 +223,7 @@ end;
 procedure THistoryForm.Reload;
 var
   Query: TEntryQuery;
-  Entry: TEntry;
-  Item: TListItem;
-  I, Total: Integer;
+  Total: Integer;
 begin
   Query := CurrentQuery;
   try
@@ -240,25 +234,9 @@ begin
   finally
     Query.Free;
   end;
-  FList.Items.BeginUpdate;
-  try
-    FList.Items.Clear;
-    for I := 0 to FFound.Count - 1 do
-    begin
-      Entry := TEntry(FFound[I]);
-      Item := FList.Items.Add;
-      Item.Caption := FormatDateTime('yyyy-mm-dd hh:nn:ss', Entry.ReceivedAt);
-      Item.SubItems.Add(Entry.Kind);
-      Item.SubItems.Add(Entry.Style.Caption);
-      Item.SubItems.Add(Entry.Screen);
-      Item.SubItems.Add(Entry.Summary);
-      Item.Data := Entry;
-    end;
-  finally
-    FList.Items.EndUpdate;
-  end;
+  FList.Show_(FFound);
   FCount.Caption := Format('%d of %d matching shown', [FFound.Count, Total]);
-  FViewer.Present('<html><body></body></html>');
+  RowSelected(nil);
 end;
 
 procedure THistoryForm.DeleteMatching(AQuery: TEntryQuery);
@@ -292,27 +270,54 @@ begin
   Reload;
 end;
 
-procedure THistoryForm.RowSelected(Sender: TObject; AItem: TListItem;
-  ASelected: Boolean);
+procedure THistoryForm.RowSelected(Sender: TObject);
+var
+  Entry: TEntry;
 begin
-  if ASelected and (AItem <> nil) then
-    FViewer.Present(TDetailPage.Build(TEntry(AItem.Data), False),
-      TEntry(AItem.Data).SourceFile);
+  Entry := FList.CurrentEntry;
+  if Entry <> nil then
+    FViewer.Present(TDetailPage.Build(Entry, False), Entry.SourceFile)
+  else
+    FViewer.Present(TDetailPage.Build(nil, True));
+end;
+
+procedure THistoryForm.ThemeChanged(Sender: TObject);
+begin
+  Color := TTheme.Colors.Surface;
+  TThemeApplier.Apply(Self);
+  if not TTheme.Animating then
+    RowSelected(nil);
+end;
+
+procedure THistoryForm.ShortcutPressed(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  if (Key = VK_F) and (Shift * [ssCtrl, ssMeta] <> []) then
+    FSearch.Activate
+  else if (Key = VK_T) and (Shift * [ssCtrl, ssMeta] <> []) then
+    TTheme.Toggle
+  else if (Key = VK_ESCAPE) and not (ActiveControl is TEdit) then
+    Close
+  else
+    Exit;
+  Key := 0;
 end;
 
 procedure THistoryForm.DeleteSelectedClicked(Sender: TObject);
 var
   Query: TEntryQuery;
+  Picked: TFPList;
   I: Integer;
 begin
   Query := TEntryQuery.Create;
+  Picked := FList.SelectedEntries;
   try
-    for I := 0 to FList.Items.Count - 1 do
-      if FList.Items[I].Selected then
-        Query.AddId(TEntry(FList.Items[I].Data).Id);
+    for I := 0 to Picked.Count - 1 do
+      Query.AddId(TEntry(Picked[I]).Id);
     if Query.HasCriteria then
       DeleteMatching(Query);
   finally
+    Picked.Free;
     Query.Free;
   end;
 end;

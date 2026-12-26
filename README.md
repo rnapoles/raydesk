@@ -7,7 +7,7 @@ Send anything to Ray — HTML, arrays, database queries, Markdown, and more. Ins
 PHP developers also get performance profiling and execution pausing for deeper debugging and runtime inspection.
 
 
-![Screenshot of LLMux](docs/screenshots/screenshot-01.png)
+![Screenshot of RayDesk](docs/screenshots/screenshot-01.png)
 
 ## Desktop app arguments
 
@@ -87,6 +87,18 @@ without configuration.
 Rendered types: strings, arrays, objects, tables, JSON, HTML, traces, callers,
 exceptions, measures, dates, and the Laravel payloads for queries, mails, events
 and models. Unknown types are shown as key/value tables.
+
+## Appearance
+
+The switch at the top right (or Ctrl+T) toggles light and dark; the choice is saved as
+`dark_mode` under `[app]` in `raydesk.ini`.
+
+Keyboard: Tab moves between controls; Enter or Space activates buttons; arrow keys
+move through tabs, color dots, the timeline and the history filters; Ctrl+F searches;
+Esc clears the search or closes History.
+
+Colors live in `src/ui/UI.Palettes.pas`. Scrollbars, menus, dialogs and title bars are
+drawn by the operating system and follow its theme, not the switch.
 
 ## Images
 

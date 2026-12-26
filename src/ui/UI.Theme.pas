@@ -5,44 +5,173 @@ unit UI.Theme;
 interface
 
 uses
-  Graphics;
+  Classes, Graphics, ExtCtrls, UI.Palette, UI.Palettes;
 
 type
-  { The palette. TColor is $00BBGGRR. }
+  { The active appearance. Views subscribe to redraw while it changes. }
   TTheme = class
-  public const
-    Background = TColor($00FBF8F7);
-    Surface = TColor($00FFFFFF);
-    Border = TColor($00EBE6E4);
-    Ink = TColor($00372A1F);
-    Muted = TColor($0090807A);
-    Accent = TColor($00E5464F);
-    Selected = TColor($00FFF0EE);
-    Field = TColor($00FBF8F7);
-    Hover = TColor($00F8F4F3);
-    Disabled = TColor($00C4BBB6);
-    AccentHover = TColor($00CA3843);
-    Danger = TColor($002626DC);
-    DangerBorder = TColor($00CACAFC);
-    DangerHover = TColor($00F2F2FE);
-    ColorNames: array[0..5] of string = ('green', 'orange', 'red', 'purple', 'blue', 'gray');
+  private
+    class var FColors, FFrom, FTo: TPalette;
+    class var FDark: Boolean;
+    class var FProgress: Single;
+    class var FTimer: TTimer;
+    class var FListeners: array of TNotifyEvent;
+    class procedure Step(Sender: TObject);
+    class procedure Publish;
+  public
+    const
+      ColorNames: array[0..5] of string = ('green', 'orange', 'red', 'purple', 'blue', 'gray');
+    class procedure Initialize;
+    class procedure Finalize;
+    class procedure SetDark(AValue, AAnimate: Boolean);
+    class procedure Toggle;
+    class procedure Subscribe(AListener: TNotifyEvent);
+    class procedure Unsubscribe(AListener: TNotifyEvent);
     class function ByName(const AName: string): TColor;
+    { 0 is fully light, 1 fully dark, and between while the colours fade. }
+    class function Darkness: Single;
+    class function Animating: Boolean;
+    class property Colors: TPalette read FColors;
+    class property IsDark: Boolean read FDark;
   end;
 
 implementation
 
+const
+  FrameStep = 0.125;
+
+type
+  { TTimer needs a method of an instance. }
+  TTicker = class(TComponent)
+    procedure Tick(Sender: TObject);
+  end;
+
+var
+  Ticker: TTicker;
+
+procedure TTicker.Tick(Sender: TObject);
+begin
+  TTheme.Step(Sender);
+end;
+
+class procedure TTheme.Initialize;
+begin
+  FColors := TPalettes.Light;
+  FTo := FColors;
+  FProgress := 1;
+end;
+
+class procedure TTheme.Finalize;
+begin
+  FListeners := nil;
+end;
+
+class procedure TTheme.SetDark(AValue, AAnimate: Boolean);
+begin
+  if AValue = FDark then
+    Exit;
+  FDark := AValue;
+  FFrom := FColors;
+  if AValue then
+    FTo := TPalettes.Dark
+  else
+    FTo := TPalettes.Light;
+  if not AAnimate then
+  begin
+    FProgress := 1;
+    FColors := FTo;
+    Publish;
+    Exit;
+  end;
+  if FTimer = nil then
+  begin
+    FTimer := TTimer.Create(Ticker);
+    FTimer.Interval := 16;
+    FTimer.OnTimer := @Ticker.Tick;
+  end;
+  FProgress := 0;
+  FTimer.Enabled := True;
+end;
+
+class procedure TTheme.Toggle;
+begin
+  SetDark(not FDark, True);
+end;
+
+class procedure TTheme.Step(Sender: TObject);
+begin
+  FProgress := FProgress + FrameStep;
+  if FProgress >= 1 then
+  begin
+    FProgress := 1;
+    FTimer.Enabled := False;
+  end;
+  { Ease out: fast at first, settling gently. }
+  FColors := TPalettes.Blend(FFrom, FTo, 1 - Sqr(1 - FProgress));
+  Publish;
+end;
+
+class procedure TTheme.Publish;
+var
+  Listener: TNotifyEvent;
+begin
+  for Listener in FListeners do
+    Listener(nil);
+end;
+
+class procedure TTheme.Subscribe(AListener: TNotifyEvent);
+begin
+  SetLength(FListeners, Length(FListeners) + 1);
+  FListeners[High(FListeners)] := AListener;
+end;
+
+class procedure TTheme.Unsubscribe(AListener: TNotifyEvent);
+var
+  I, J: Integer;
+begin
+  for I := High(FListeners) downto 0 do
+    if (TMethod(FListeners[I]).Code = TMethod(AListener).Code) and
+      (TMethod(FListeners[I]).Data = TMethod(AListener).Data) then
+    begin
+      for J := I to High(FListeners) - 1 do
+        FListeners[J] := FListeners[J + 1];
+      SetLength(FListeners, Length(FListeners) - 1);
+    end;
+end;
+
 class function TTheme.ByName(const AName: string): TColor;
 begin
   case AName of
-    'green': Result := TColor($005EC522);
-    'orange': Result := TColor($001673F9);
-    'red': Result := TColor($004444EF);
-    'purple': Result := TColor($00F755A8);
-    'blue': Result := TColor($00F6823B);
-    'gray': Result := TColor($00AFA39C);
+    'green': Result := FColors.Green;
+    'orange': Result := FColors.Orange;
+    'red': Result := FColors.Red;
+    'purple': Result := FColors.Purple;
+    'blue': Result := FColors.Blue;
+    'gray': Result := FColors.Gray;
   else
-    Result := Border;
+    Result := FColors.Border;
   end;
 end;
+
+class function TTheme.Darkness: Single;
+begin
+  if FDark then
+    Result := FProgress
+  else
+    Result := 1 - FProgress;
+end;
+
+class function TTheme.Animating: Boolean;
+begin
+  Result := FProgress < 1;
+end;
+
+initialization
+  Ticker := TTicker.Create(nil);
+  TTheme.Initialize;
+
+finalization
+  TTheme.Finalize;
+  Ticker.Free;
 
 end.

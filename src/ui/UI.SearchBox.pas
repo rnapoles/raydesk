@@ -5,11 +5,12 @@ unit UI.SearchBox;
 interface
 
 uses
-  Classes, Controls, Graphics, StdCtrls, LCLType, UI.Theme, UI.ShapePainter;
+  Classes, Controls, Graphics, StdCtrls, LCLType, UI.Theme, UI.Palette,
+  UI.ShapePainter, UI.ThemedControl;
 
 type
   { Rounded search field with a magnifier and a clear button. Esc also clears. }
-  TSearchBox = class(TCustomControl)
+  TSearchBox = class(TThemedControl)
   private
     FEdit: TEdit;
     FOnChange: TNotifyEvent;
@@ -25,6 +26,7 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     procedure Activate;
+    procedure ApplyTheme; override;
     property Text: string read GetText;
     property OnChange: TNotifyEvent write FOnChange;
   end;
@@ -40,8 +42,6 @@ begin
   inherited Create(AOwner);
   FEdit := TEdit.Create(Self);
   FEdit.BorderStyle := bsNone;
-  FEdit.Color := TTheme.Field;
-  FEdit.Font.Color := TTheme.Ink;
   FEdit.TextHint := 'Search label, type, file or content  (Ctrl+F)';
   FEdit.OnChange := @EditChanged;
   FEdit.OnEnter := @EditFocusChanged;
@@ -50,6 +50,14 @@ begin
   FEdit.Parent := Self;
   Height := 36;
   Cursor := crIBeam;
+  ApplyTheme;
+end;
+
+procedure TSearchBox.ApplyTheme;
+begin
+  FEdit.Color := TTheme.Colors.Raised;
+  FEdit.Font.Color := TTheme.Colors.Ink;
+  Invalidate;
 end;
 
 function TSearchBox.GetText: string;
@@ -78,27 +86,34 @@ end;
 
 procedure TSearchBox.Paint;
 var
+  Colors: TPalette;
   Line: TColor;
-  Middle, Right_: Integer;
+  Middle, Cross: Integer;
 begin
-  Line := TTheme.Border;
+  Colors := TTheme.Colors;
+  Line := Colors.ControlBorder;
+  if Hovered then
+    Line := Colors.Muted;
   if FEdit.Focused then
-    Line := TTheme.Accent;
-  Canvas.Brush.Color := TTheme.Surface;
+    Line := Colors.Accent;
+  Canvas.Brush.Color := Colors.Surface;
   Canvas.FillRect(ClientRect);
-  TShapePainter.RoundRect(Canvas, ClientRect, 10, TTheme.Field, Line, TTheme.Surface);
+  TShapePainter.RoundRect(Canvas, ClientRect, 10, Colors.Raised, Line, Colors.Surface);
+  if FEdit.Focused then
+    TShapePainter.RoundRect(Canvas, Classes.Rect(1, 1, Width - 1, Height - 1), 9,
+      Colors.Raised, Line, Line);
   Middle := Height div 2;
   { Magnifier. }
   TShapePainter.RoundRect(Canvas, Classes.Rect(14, Middle - 7, 26, Middle + 5), 6,
-    TTheme.Field, TTheme.Muted, TTheme.Field);
-  Canvas.Pen.Color := TTheme.Muted;
+    Colors.Raised, Colors.Muted, Colors.Raised);
+  Canvas.Pen.Color := Colors.Muted;
   Canvas.Pen.Width := 2;
   Canvas.Line(24, Middle + 3, 29, Middle + 8);
   if FEdit.Text <> '' then
   begin
-    Right_ := Width - 17;
-    Canvas.Line(Right_ - 4, Middle - 4, Right_ + 4, Middle + 4);
-    Canvas.Line(Right_ + 4, Middle - 4, Right_ - 4, Middle + 4);
+    Cross := Width - 17;
+    Canvas.Line(Cross - 4, Middle - 4, Cross + 4, Middle + 4);
+    Canvas.Line(Cross + 4, Middle - 4, Cross - 4, Middle + 4);
   end;
   Canvas.Pen.Width := 1;
 end;

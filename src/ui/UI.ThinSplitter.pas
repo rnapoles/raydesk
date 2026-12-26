@@ -20,10 +20,10 @@ procedure TThinSplitter.Paint;
 var
   Middle: Integer;
 begin
-  Canvas.Brush.Color := TTheme.Surface;
+  Canvas.Brush.Color := TTheme.Colors.Surface;
   Canvas.FillRect(ClientRect);
   Middle := Width div 2;
-  Canvas.Brush.Color := TTheme.Border;
+  Canvas.Brush.Color := TTheme.Colors.Border;
   Canvas.FillRect(Middle, 0, Middle + 1, Height);
 end;
 

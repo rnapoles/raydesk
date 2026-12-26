@@ -6,16 +6,25 @@ interface
 
 uses
   Classes, SysUtils, Types, Controls, Graphics, StdCtrls, LCLType,
-  Domain.Entry, Domain.EntryStore, Domain.EntryFilter, UI.Theme;
+  Domain.Entry, Domain.EntryStore, Domain.EntryFilter, UI.Theme, UI.Palette,
+  UI.ShapePainter, UI.Themeable;
 
 type
-  { Owner-drawn list of the entries that pass the current filter, newest first. }
-  TEntryList = class(TCustomListBox)
+  { Timeline of the entries that pass the current filter, newest first. }
+  TEntryList = class(TCustomListBox, IThemeable)
   private
+    FHot: Integer;
     procedure DrawEntry(Control: TWinControl; Index: Integer; ARect: TRect;
       State: TOwnerDrawState);
+    procedure SetHot(AIndex: Integer);
+  protected
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseLeave; override;
+    procedure DoEnter; override;
+    procedure DoExit; override;
   public
     constructor Create(AOwner: TComponent); override;
+    procedure ApplyTheme;
     procedure Fill(AStore: TEntryStore; AFilter: TEntryFilter);
     function Selected: TEntry;
     property OnSelectionChange;
@@ -23,14 +32,25 @@ type
 
 implementation
 
+const
+  RailX = 18;
+  TextX = 34;
+
 constructor TEntryList.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   Style := lbOwnerDrawFixed;
-  ItemHeight := 52;
+  ItemHeight := 58;
   BorderStyle := bsNone;
-  Color := TTheme.Surface;
   OnDrawItem := @DrawEntry;
+  FHot := -1;
+  ApplyTheme;
+end;
+
+procedure TEntryList.ApplyTheme;
+begin
+  Color := TTheme.Colors.Surface;
+  Invalidate;
 end;
 
 { Call right after any store change: items hold references to live entries. }
@@ -67,39 +87,94 @@ begin
     Result := nil;
 end;
 
+procedure TEntryList.SetHot(AIndex: Integer);
+begin
+  if AIndex = FHot then
+    Exit;
+  FHot := AIndex;
+  Invalidate;
+end;
+
+procedure TEntryList.MouseMove(Shift: TShiftState; X, Y: Integer);
+begin
+  inherited MouseMove(Shift, X, Y);
+  SetHot(ItemAtPos(Point(X, Y), True));
+end;
+
+procedure TEntryList.MouseLeave;
+begin
+  inherited MouseLeave;
+  SetHot(-1);
+end;
+
+procedure TEntryList.DoEnter;
+begin
+  inherited DoEnter;
+  Invalidate;
+end;
+
+procedure TEntryList.DoExit;
+begin
+  inherited DoExit;
+  Invalidate;
+end;
+
+{ A vertical rail joins the entries; each one marks it with its colour. }
 procedure TEntryList.DrawEntry(Control: TWinControl; Index: Integer; ARect: TRect;
   State: TOwnerDrawState);
 var
+  Colors: TPalette;
   Entry: TEntry;
-  Title: string;
+  Back, Mark, Line: TColor;
+  Title, Time: string;
+  Card, Clip: TRect;
+  DotY: Integer;
 begin
   Entry := TEntry(Items.Objects[Index]);
+  Colors := TTheme.Colors;
   Canvas.Brush.Style := bsSolid;
-  if odSelected in State then
-    Canvas.Brush.Color := TTheme.Selected
-  else
-    Canvas.Brush.Color := TTheme.Surface;
+  Canvas.Brush.Color := Colors.Surface;
   Canvas.FillRect(ARect);
-  Canvas.Brush.Color := TTheme.ByName(Entry.Style.Color);
-  Canvas.FillRect(ARect.Left, ARect.Top + 4, ARect.Left + 4, ARect.Bottom - 4);
-  Canvas.Pen.Color := TTheme.Border;
-  Canvas.Line(ARect.Left, ARect.Bottom - 1, ARect.Right, ARect.Bottom - 1);
 
+  Back := Colors.Surface;
+  if Index = FHot then
+    Back := Colors.Hover;
+  if odSelected in State then
+    Back := Colors.Selected;
+  Line := Back;
+  if (odSelected in State) and Focused then
+    Line := Colors.Accent;
+  Card := Rect(ARect.Left + 6, ARect.Top + 2, ARect.Right - 6, ARect.Bottom - 2);
+  TShapePainter.RoundRect(Canvas, Card, 9, Back, Line, Colors.Surface);
+
+  Canvas.Brush.Color := Colors.Border;
+  Canvas.FillRect(ARect.Left + RailX, ARect.Top, ARect.Left + RailX + 1, ARect.Bottom);
+  DotY := ARect.Top + 17;
+  Mark := Colors.ControlBorder;
+  if Entry.Style.Color <> '' then
+    Mark := TTheme.ByName(Entry.Style.Color);
+  TShapePainter.RoundRect(Canvas, Rect(ARect.Left + RailX - 4, DotY - 4,
+    ARect.Left + RailX + 5, DotY + 5), 4, Mark, Mark, Back);
+
+  Time := FormatDateTime('hh:nn:ss', Entry.ReceivedAt);
   Title := Entry.Kind;
   if Entry.Style.Caption <> '' then
     Title := Entry.Style.Caption + '  ·  ' + Title;
+  Canvas.Font := Font;
   Canvas.Brush.Style := bsClear;
-  Canvas.Font.Color := TTheme.Accent;
+  Canvas.Font.Color := Colors.Muted;
+  Canvas.TextOut(Card.Right - Canvas.TextWidth(Time) - 10, ARect.Top + 9, Time);
+  Canvas.Font.Color := Colors.Ink;
   Canvas.Font.Style := [fsBold];
-  Canvas.TextRect(ARect, ARect.Left + 14, ARect.Top + 7, Title);
+  Clip := Rect(ARect.Left + TextX, ARect.Top, Card.Right - Canvas.TextWidth(Time) - 18,
+    ARect.Bottom);
+  Canvas.TextRect(Clip, Clip.Left, ARect.Top + 9, Title);
   Canvas.Font.Style := [];
-  Canvas.Font.Color := TTheme.Muted;
-  Canvas.TextOut(ARect.Right - Canvas.TextWidth('00:00:00') - 10, ARect.Top + 7,
-    FormatDateTime('hh:nn:ss', Entry.ReceivedAt));
-  Canvas.Font.Color := TTheme.Ink;
+  Canvas.Font.Color := Colors.Muted;
   if Entry.Style.Collapsed then
-    Canvas.Font.Color := TTheme.Muted;
-  Canvas.TextRect(ARect, ARect.Left + 14, ARect.Top + 28, Entry.Summary);
+    Canvas.Font.Color := Colors.Disabled;
+  Clip.Right := Card.Right - 8;
+  Canvas.TextRect(Clip, Clip.Left, ARect.Top + 31, Entry.Summary);
 end;
 
 end.
