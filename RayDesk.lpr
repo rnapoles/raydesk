@@ -9,7 +9,7 @@ uses
   Instance.SingletonApplication, UI.MainForm, UI.StartupReport;
 
 const
-  Version = '1.3.0';
+  Version = '1.4.0';
   Usage =
     'Usage: RayDesk [options]' + LineEnding +
     LineEnding +

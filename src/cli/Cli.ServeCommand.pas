@@ -31,11 +31,14 @@ function TServeCommand.Execute: Integer;
 var
   Core: TServerCore;
   Reported: string;
+  Printer: TEntryPrinter;
   I: Integer;
 begin
   Core := TServerCore.Create(FOptions.Settings);
   try
-    Core.Store.Listener := TEntryPrinter.Create(FOptions, Core.Store);
+    { The store's interface reference keeps the printer alive. }
+    Printer := TEntryPrinter.Create(FOptions, Core.Store);
+    Core.Store.Listener := Printer;
     WatchInterrupts;
     Core.Start(TConsoleSignals.Create);
     { Give the server thread a moment to report a busy port. }
@@ -57,7 +60,9 @@ begin
       end;
       if Core.Pump = 0 then
         Sleep(50);
+      Printer.FlushCounts(False);
     end;
+    Printer.FlushCounts(True);
     Result := 0;
     if Core.Failure <> '' then
     begin

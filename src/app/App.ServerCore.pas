@@ -8,7 +8,7 @@ uses
   SysUtils, DateUtils, App.Settings, Domain.EntryStore, Domain.LockRegistry,
   Domain.EntryQuery, Domain.EntryWriter, Domain.EntryHistory,
   Formatting.FormatterRegistry, Processing.RequestProcessor,
-  Processing.UiSignals, Server.MessageQueue, Server.MessageSink, Server.Router,
+  Processing.UiSignals, Processing.EntryFactory, Server.MessageQueue, Server.MessageSink, Server.Router,
   Server.ServerThread;
 
 type
@@ -21,6 +21,7 @@ type
     FQueue: TMessageQueue;
     FStore: TEntryStore;
     FFormatters: TFormatterRegistry;
+    FFactory: TEntryFactory;
     FProcessor: TRequestProcessor;
     FServer: TServerThread;
     FHistory: IEntryHistory;
@@ -57,7 +58,7 @@ uses
   Formatting.StackFormatter, Formatting.QueryFormatter,
   Formatting.MailFormatter, Formatting.TimingFormatter,
   Formatting.GenericFormatter, Processing.ModifierHandler,
-  Processing.WindowHandler, Processing.ContentHandler, Server.LockTable,
+  Processing.WindowHandler, Processing.ContentHandler, Processing.CountHandler, Server.LockTable,
   Server.IngestRoute, Server.LockRoute, Server.StaticRoute,
   Persistence.SqliteEntryRepository;
 
@@ -71,6 +72,7 @@ begin
   FStore := TEntryStore.Create(FLocks);
   FFormatters := TFormatterRegistry.Create;
   BuildFormatters;
+  FFactory := TEntryFactory.Create(FFormatters);
   FProcessor := TRequestProcessor.Create;
   OpenHistory;
 end;
@@ -79,6 +81,7 @@ destructor TServerCore.Destroy;
 begin
   FServer.Free;
   FProcessor.Free;
+  FFactory.Free;
   FFormatters.Free;
   FStore.Free;
   inherited Destroy;
@@ -125,7 +128,8 @@ procedure TServerCore.Start(const ASignals: IUiSignals);
 begin
   FProcessor.Add(TModifierHandler.Create(FStore));
   FProcessor.Add(TWindowHandler.Create(FStore, ASignals));
-  FProcessor.Add(TContentHandler.Create(FStore, FFormatters)); // fallback
+  FProcessor.Add(TCountHandler.Create(FStore, FFactory));
+  FProcessor.Add(TContentHandler.Create(FStore, FFactory)); // fallback
   FServer := TServerThread.Create(FSettings.Port, BuildRouter);
 end;
 

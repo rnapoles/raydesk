@@ -9,7 +9,7 @@ uses
   Cli.ListCommand, Cli.DeleteCommand, App.OptionError;
 
 const
-  Version = '1.2.0';
+  Version = '1.4.0';
   Usage =
     'Usage: raydesk-cli [command] [options]' + LineEnding +
     LineEnding +

@@ -16,6 +16,7 @@ type
   private
     FEntries: TFPObjectList;
     FStyles: TFPHashObjectList;
+    FByOrigin: TStringList; // sorted by origin; references entries only
     FScreens: TStringList;
     FLocks: ILockRegistry;
     FCurrentScreen: string;
@@ -27,6 +28,9 @@ type
     function GetCount: Integer;
     function GetEntry(AIndex: Integer): TEntry;
     procedure Delete(AIndex: Integer);
+    procedure Persist(AEntry: TEntry);
+    procedure Remember(AEntry: TEntry);
+    function Remembered(const AKey: string): TEntry;
     procedure Trim;
   public
     constructor Create(const ALocks: ILockRegistry; ACapacity: Integer = 2000);
@@ -34,6 +38,9 @@ type
     function StyleFor(const AUuid: string): TEntryStyle;
     { Takes ownership of the entry. }
     procedure Add(AEntry: TEntry);
+    { Takes ownership. Updates the live entry that has the same OriginKey,
+      keeping its place in the list, or adds the entry if there is none. }
+    procedure AddOrReplace(AEntry: TEntry);
     { Brings back a stored entry without saving or announcing it. }
     procedure Restore(AEntry: TEntry);
     procedure StyleChanged(const AUuid: string);
@@ -69,6 +76,9 @@ begin
   FEntries := TFPObjectList.Create(True);
   FStyles := TFPHashObjectList.Create(True);
   FScreens := TStringList.Create;
+  FByOrigin := TStringList.Create;
+  FByOrigin.Sorted := True;
+  FByOrigin.CaseSensitive := True;
   SelectScreen(DefaultScreen);
 end;
 
@@ -77,6 +87,7 @@ begin
   FEntries.Free;
   FStyles.Free;
   FScreens.Free;
+  FByOrigin.Free;
   inherited Destroy;
 end;
 
@@ -108,18 +119,59 @@ begin
   AEntry.Screen := FCurrentScreen;
   AEntry.Style := StyleFor(AEntry.Uuid);
   FEntries.Add(AEntry);
-  { A storage failure must not stop entries from being shown. }
-  if FWriter <> nil then
-    try
-      FWriter.Save(AEntry);
-      FStorageError := '';
-    except
-      on E: Exception do
-        FStorageError := E.Message;
-    end;
+  Persist(AEntry);
+  if AEntry.OriginKey <> '' then
+    Remember(AEntry);
   if FListener <> nil then
     FListener.EntryAdded(AEntry);
   Trim;
+  Touch;
+end;
+
+{ A storage failure must not stop entries from being shown. }
+procedure TEntryStore.Persist(AEntry: TEntry);
+begin
+  if FWriter = nil then
+    Exit;
+  try
+    if AEntry.Id = 0 then
+      FWriter.Save(AEntry)
+    else
+      FWriter.Update(AEntry);
+    FStorageError := '';
+  except
+    on E: Exception do
+      FStorageError := E.Message;
+  end;
+end;
+
+procedure TEntryStore.AddOrReplace(AEntry: TEntry);
+var
+  Current: TEntry;
+begin
+  { An archived entry is a snapshot the user kept, so it is never overwritten. }
+  Current := Remembered(AEntry.OriginKey);
+  if (Current = nil) or Current.Archived then
+  begin
+    Add(AEntry);
+    Exit;
+  end;
+  try
+    Current.Uuid := AEntry.Uuid;
+    Current.Style := StyleFor(AEntry.Uuid);
+    Current.Screen := FCurrentScreen;
+    Current.Project := AEntry.Project;
+    Current.Kind := AEntry.Kind;
+    Current.Summary := AEntry.Summary;
+    Current.BodyHtml := AEntry.BodyHtml;
+    Current.SearchText := AEntry.SearchText;
+    Current.ReceivedAt := AEntry.ReceivedAt;
+  finally
+    AEntry.Free;
+  end;
+  Persist(Current);
+  if FListener <> nil then
+    FListener.EntryAdded(Current);
   Touch;
 end;
 
@@ -169,9 +221,33 @@ begin
   Touch;
 end;
 
+procedure TEntryStore.Remember(AEntry: TEntry);
+var
+  Index: Integer;
+begin
+  if FByOrigin.Find(AEntry.OriginKey, Index) then
+    FByOrigin.Objects[Index] := AEntry
+  else
+    FByOrigin.AddObject(AEntry.OriginKey, AEntry);
+end;
+
+function TEntryStore.Remembered(const AKey: string): TEntry;
+var
+  Index: Integer;
+begin
+  Result := nil;
+  if FByOrigin.Find(AKey, Index) then
+    Result := TEntry(FByOrigin.Objects[Index]);
+end;
+
 procedure TEntryStore.Delete(AIndex: Integer);
+var
+  Index: Integer;
 begin
   ReleaseLock(Entries[AIndex], False);
+  if FByOrigin.Find(Entries[AIndex].OriginKey, Index) and
+    (FByOrigin.Objects[Index] = Entries[AIndex]) then
+    FByOrigin.Delete(Index);
   FEntries.Delete(AIndex);
 end;
 

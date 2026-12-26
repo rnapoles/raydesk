@@ -80,6 +80,7 @@ without configuration.
 | Filtering | Search box (Ctrl+F, Esc clears) and color dots (click the active dot to clear) |
 | Labels, colors, size | `->label()`, `->color()`, `->small()`, `->large()` |
 | Archive | Keeps an entry when screens are cleared |
+| Count | `ray()->count()` keeps one entry per origin (host, file, line) with the latest total |
 | Pause | `ray()->pause()`, then Continue or Stop script |
 | Tray | Minimizing or closing hides the window; Quit is in the tray menu |
 

@@ -14,12 +14,14 @@ type
   private
     FDatabase: TSqliteDatabase;
     procedure CreateSchema;
+    function Haystack(AEntry: TEntry): string;
     function Read(ARow: TSqliteStatement): TEntry;
     function Distinct_(const AColumn: string): TStringArray;
   public
     constructor Create(const AFileName: string);
     destructor Destroy; override;
     procedure Save(AEntry: TEntry);
+    procedure Update(AEntry: TEntry);
     procedure UpdateStyle(const AUuid: string; AStyle: TEntryStyle);
     procedure SetArchived(AId: Int64; AValue: Boolean);
     procedure UnarchiveAll;
@@ -63,6 +65,41 @@ begin
   FDatabase.Execute('CREATE INDEX IF NOT EXISTS entries_time ON entries(received_at)');
 end;
 
+function TSqliteEntryRepository.Haystack(AEntry: TEntry): string;
+begin
+  Result := UTF8LowerCase(AEntry.Kind + ' ' + AEntry.Project + ' ' +
+    AEntry.SourceFile + ' ' + AEntry.SearchText);
+end;
+
+procedure TSqliteEntryRepository.Update(AEntry: TEntry);
+var
+  Statement: TSqliteStatement;
+begin
+  Statement := FDatabase.Prepare('UPDATE entries SET uuid=?, screen=?, kind=?,' +
+    ' summary=?, body=?, search_text=?, haystack=?, project=?, received_at=?,' +
+    ' color=?, caption=?, caption_fold=?, size=?, collapsed=? WHERE id=?');
+  try
+    Statement.BindText(AEntry.Uuid);
+    Statement.BindText(AEntry.Screen);
+    Statement.BindText(AEntry.Kind);
+    Statement.BindText(AEntry.Summary);
+    Statement.BindText(AEntry.BodyHtml);
+    Statement.BindText(AEntry.SearchText);
+    Statement.BindText(Haystack(AEntry));
+    Statement.BindText(AEntry.Project);
+    Statement.BindText(TQueryClause.Stamp(AEntry.ReceivedAt));
+    Statement.BindText(AEntry.Style.Color);
+    Statement.BindText(AEntry.Style.Caption);
+    Statement.BindText(UTF8LowerCase(AEntry.Style.Caption));
+    Statement.BindText(AEntry.Style.Size);
+    Statement.BindInt(Ord(AEntry.Style.Collapsed));
+    Statement.BindInt(AEntry.Id);
+    Statement.Step;
+  finally
+    Statement.Free;
+  end;
+end;
+
 procedure TSqliteEntryRepository.Save(AEntry: TEntry);
 var
   Statement: TSqliteStatement;
@@ -78,8 +115,7 @@ begin
     Statement.BindText(AEntry.Summary);
     Statement.BindText(AEntry.BodyHtml);
     Statement.BindText(AEntry.SearchText);
-    Statement.BindText(UTF8LowerCase(AEntry.Kind + ' ' + AEntry.Project + ' ' +
-      AEntry.SourceFile + ' ' + AEntry.SearchText));
+    Statement.BindText(Haystack(AEntry));
     Statement.BindText(AEntry.SourceFile);
     Statement.BindInt(AEntry.SourceLine);
     Statement.BindText(AEntry.Host);

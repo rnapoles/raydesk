@@ -23,6 +23,7 @@ type
     Host: string;
     Project: string;
     LockName: string;
+    OriginKey: string;  // non-empty when one entry per origin is kept
     ReceivedAt: TDateTime;
     Archived: Boolean;
     Style: TEntryStyle; // owned by the store unless OwnsStyle

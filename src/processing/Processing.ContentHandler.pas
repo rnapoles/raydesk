@@ -5,8 +5,7 @@ unit Processing.ContentHandler;
 interface
 
 uses
-  SysUtils, fpjson, Domain.Entry, Domain.EntryStore,
-  Formatting.FormatterRegistry, Processing.PayloadContext,
+  Domain.EntryStore, Processing.EntryFactory, Processing.PayloadContext,
   Processing.PayloadHandler;
 
 type
@@ -14,43 +13,24 @@ type
   TContentHandler = class(TInterfacedObject, IPayloadHandler)
   private
     FStore: TEntryStore;
-    FFormatters: TFormatterRegistry;
+    FFactory: TEntryFactory;
   public
-    constructor Create(AStore: TEntryStore; AFormatters: TFormatterRegistry);
+    constructor Create(AStore: TEntryStore; AFactory: TEntryFactory);
     function Handle(const AContext: TPayloadContext): Boolean;
   end;
 
 implementation
 
-constructor TContentHandler.Create(AStore: TEntryStore;
-  AFormatters: TFormatterRegistry);
+constructor TContentHandler.Create(AStore: TEntryStore; AFactory: TEntryFactory);
 begin
   inherited Create;
   FStore := AStore;
-  FFormatters := AFormatters;
+  FFactory := AFactory;
 end;
 
 function TContentHandler.Handle(const AContext: TPayloadContext): Boolean;
-var
-  Entry: TEntry;
-  Line: TJSONData;
 begin
-  Entry := TEntry.Create;
-  try
-    Entry.Uuid := AContext.Uuid;
-    Entry.Project := AContext.Project;
-    Entry.ReceivedAt := Now;
-    Entry.SourceFile := AContext.Origin.Get('file', '');
-    Line := AContext.Origin.Find('line_number');
-    if (Line <> nil) and (Line.JSONType in [jtNumber, jtString]) then
-      Entry.SourceLine := StrToIntDef(Line.AsString, 0);
-    Entry.Host := AContext.Origin.Get('hostname', '');
-    FFormatters.Apply(AContext.PayloadType, AContext.Content, Entry);
-  except
-    Entry.Free;
-    raise;
-  end;
-  FStore.Add(Entry);
+  FStore.Add(FFactory.CreateEntry(AContext));
   Result := True;
 end;
 
