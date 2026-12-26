@@ -101,6 +101,30 @@ Rendered types: strings, arrays, objects, tables, JSON, HTML, traces, callers,
 exceptions, measures, dates, and the Laravel payloads for queries, mails, events
 and models. Unknown types are shown as key/value tables.
 
+## Images
+
+    ray()->image('https://picsum.photos/200/300');
+    ray()->image('/home/user/kitten.jpg');
+    ray()->image('data:image/png;base64,iVBORw0KGgo...');
+    ray()->image('iVBORw0KGgo...');
+
+The same loading applies to `<img>` tags in `ray()->html()` and mail previews.
+Relative addresses start at the folder of the PHP file that sent them. Web and
+`mailto:` links open in the system browser; other links are ignored.
+
+- Formats: PNG, JPEG, GIF (first frame) and BMP, up to 10 MB each. WebP and SVG
+  show a placeholder, as does any image that cannot be loaded.
+- Local paths are read by RayDesk, so they must exist on the machine it runs on
+  (not inside a container or a remote server).
+- Web images are downloaded in the background and cached until you quit; a failed
+  download is not retried in the same session. Previewing mail therefore also
+  requests its tracking pixels. Network share paths are never opened.
+- HTTPS needs OpenSSL. Linux normally has it. On Windows, put the OpenSSL 1.1
+  DLLs (`libssl-1_1-x64.dll`, `libcrypto-1_1-x64.dll` for 64-bit) next to the
+  executable.
+- `placekitten.com` is reported to be offline; `picsum.photos` works as a
+  substitute in examples.
+
 ## Configuration
 
 Optional `raydesk.ini` in the application configuration folder
@@ -130,6 +154,7 @@ One class or interface per unit under `src/`:
 - `persistence`: SQLite wrapper and entry repository
 - `instance`: single instance lock and messaging
 - `app`: settings, paths and composition (`App.ServerCore` is shared)
+- `images`: one `IImageSource` per address kind (data, file, web)
 - `ui`: main form, history window, tabs, list, color bar, tray
 - `cli`: options, commands and console output
 
@@ -139,6 +164,7 @@ To support a new payload type, add a formatter and register it in
 ## Test
 
     RAY_AUTOLOAD=/path/to/vendor/autoload.php php tests/send_demo.php --pause
+    RAY_AUTOLOAD=/path/to/vendor/autoload.php php tests/send_images.php [url-or-path ...]
 
 ## Verification and limits
 
@@ -150,7 +176,8 @@ To support a new payload type, add a formatter and register it in
 - macOS has not been built.
 - Laravel payloads were tested with simulated data, not with a Laravel application.
 - The live view keeps the latest 2000 entries; the History window shows 500 at a time.
-- Remote images inside HTML or mail previews are not downloaded.
+- Image support was tested on Linux with local HTTP and HTTPS servers, not with
+  public sites. It has not been compiled for Windows or macOS.
 - On Linux desktops without a tray (some GNOME setups), enable a tray extension
   before closing the window, otherwise it may hide with no visible icon.
 - GTK may print Pango UTF-8 warnings when the viewer shows some non-Latin text.

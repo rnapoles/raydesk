@@ -39,7 +39,7 @@
       <Filename Value="bin/RayDesk"/>
     </Target>
     <SearchPaths>
-      <OtherUnitFiles Value="src/app;src/domain;src/formatting;src/processing;src/server;src/persistence;src/instance;src/ui"/>
+      <OtherUnitFiles Value="src/app;src/domain;src/formatting;src/processing;src/server;src/persistence;src/instance;src/ui;src/images"/>
       <UnitOutputDirectory Value="lib/gui/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

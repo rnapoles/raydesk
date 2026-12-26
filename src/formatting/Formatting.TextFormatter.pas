@@ -5,7 +5,7 @@ unit Formatting.TextFormatter;
 interface
 
 uses
-  SysUtils, fpjson, jsonparser, Domain.Entry, Formatting.EntryFormatter,
+  SysUtils, StrUtils, fpjson, jsonparser, Domain.Entry, Formatting.EntryFormatter,
   Formatting.Html, Formatting.ValueRenderer,
   Formatting.JsonText;
 
@@ -13,6 +13,9 @@ type
   TTextFormatter = class(TInterfacedObject, IEntryFormatter)
   public
     function Supports(const AType: string): Boolean;
+  private
+    procedure DescribeImage(AEntry: TEntry);
+  public
     procedure Apply(const AType: string; AContent: TJSONObject; AEntry: TEntry);
   end;
 
@@ -22,6 +25,24 @@ function TTextFormatter.Supports(const AType: string): Boolean;
 begin
   Result := (AType = 'log') or (AType = 'custom') or
     (AType = 'application_log') or (AType = 'json_string') or (AType = 'notify');
+end;
+
+{ An image has no text, so its address stands in for the list and the search. }
+procedure TTextFormatter.DescribeImage(AEntry: TEntry);
+var
+  Start, Finish: SizeInt;
+  Address: string;
+begin
+  Start := Pos('<img src="', AEntry.BodyHtml);
+  if Start <> 1 then
+    Exit;
+  Inc(Start, Length('<img src="'));
+  Finish := PosEx('"', AEntry.BodyHtml, Start);
+  Address := Copy(AEntry.BodyHtml, Start, Finish - Start);
+  if Pos('data:', Address) = 1 then
+    Address := 'Base64 image';
+  AEntry.Summary := Address;
+  AEntry.SearchText := Address;
 end;
 
 procedure TTextFormatter.Apply(const AType: string; AContent: TJSONObject;
@@ -51,6 +72,7 @@ begin
       AEntry.BodyHtml := THtml.Sanitize(Data.AsString)
     else
       AEntry.BodyHtml := TValueRenderer.Render(Data);
+    DescribeImage(AEntry);
   end
   else if AType = 'json_string' then
   begin

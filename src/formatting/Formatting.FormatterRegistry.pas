@@ -53,7 +53,8 @@ begin
     if not Formatter.Supports(AType) then
       Continue;
     Formatter.Apply(AType, AContent, AEntry);
-    AEntry.SearchText := THtml.ToText(AEntry.BodyHtml);
+    if AEntry.SearchText = '' then
+      AEntry.SearchText := THtml.ToText(AEntry.BodyHtml);
     if AEntry.Summary = '' then
       AEntry.Summary := AEntry.SearchText;
     AEntry.Summary := UTF8Copy(Trim(StringReplace(StringReplace(AEntry.Summary,

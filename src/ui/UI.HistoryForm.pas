@@ -6,9 +6,9 @@ interface
 
 uses
   Classes, SysUtils, DateUtils, Contnrs, Forms, Controls, Graphics, StdCtrls,
-  ExtCtrls, ComCtrls, Dialogs, IpHtml, Domain.Entry, Domain.EntryStore,
+  ExtCtrls, ComCtrls, Dialogs, Domain.Entry, Domain.EntryStore,
   Domain.EntryQuery, Domain.EntryHistory, UI.Theme, UI.ColorBar, UI.SearchBox,
-  UI.FlatButton, UI.DetailPage;
+  UI.FlatButton, UI.DetailPage, UI.EntryViewer;
 
 type
   { Browses, filters and deletes the stored entries. }
@@ -21,7 +21,7 @@ type
     FColors: TColorBar;
     FKind, FProject, FPeriod: TComboBox;
     FList: TListView;
-    FViewer: TIpHtmlPanel;
+    FViewer: TEntryViewer;
     FCount: TLabel;
     procedure BuildFilters;
     procedure BuildContent;
@@ -189,7 +189,7 @@ begin
   Splitter.Parent := Self;
   Splitter.Align := alTop;
 
-  FViewer := TIpHtmlPanel.Create(Self);
+  FViewer := TEntryViewer.Create(Self);
   FViewer.Parent := Self;
   FViewer.Align := alClient;
 end;
@@ -258,7 +258,7 @@ begin
     FList.Items.EndUpdate;
   end;
   FCount.Caption := Format('%d of %d matching shown', [FFound.Count, Total]);
-  FViewer.SetHtmlFromStr('<html><body></body></html>');
+  FViewer.Present('<html><body></body></html>');
 end;
 
 procedure THistoryForm.DeleteMatching(AQuery: TEntryQuery);
@@ -296,7 +296,8 @@ procedure THistoryForm.RowSelected(Sender: TObject; AItem: TListItem;
   ASelected: Boolean);
 begin
   if ASelected and (AItem <> nil) then
-    FViewer.SetHtmlFromStr(TDetailPage.Build(TEntry(AItem.Data), False));
+    FViewer.Present(TDetailPage.Build(TEntry(AItem.Data), False),
+      TEntry(AItem.Data).SourceFile);
 end;
 
 procedure THistoryForm.DeleteSelectedClicked(Sender: TObject);

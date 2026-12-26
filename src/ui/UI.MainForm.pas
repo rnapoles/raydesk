@@ -6,10 +6,10 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ExtCtrls, Clipbrd,
-  LCLType, Menus, IpHtml, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
+  LCLType, Menus, Domain.Entry, Domain.EntryStore, Domain.EntryFilter,
   Processing.UiSignals, App.ServerCore, UI.Theme, UI.TabStrip, UI.ColorBar, UI.EntryList,
   UI.DetailPage, UI.TrayController, UI.FlatButton, UI.SearchBox,
-  UI.ThinSplitter;
+  UI.ThinSplitter, UI.EntryViewer;
 
 type
   { View only: it renders the store and forwards user actions to it. }
@@ -25,7 +25,7 @@ type
     FColors: TColorBar;
     FSearch: TSearchBox;
     FList: TEntryList;
-    FViewer: TIpHtmlPanel;
+    FViewer: TEntryViewer;
     FStatus: TLabel;
     FArchiveButton, FCopyButton, FContinueButton, FStopButton: TFlatButton;
     FTimer: TTimer;
@@ -34,7 +34,6 @@ type
     FOptionsButton: TFlatButton;
     FSeenRevision: Integer;
     FSeenScreen: string;
-    FShownHtml: string;
     function NewPanel(AParent: TWinControl; AAlign: TAlign; ASize: Integer): TPanel;
     function NewButton(AParent: TWinControl; const ACaption: string;
       AKind: TButtonKind; AHandler: TNotifyEvent): TFlatButton;
@@ -221,7 +220,7 @@ begin
   Splitter.Align := alLeft;
   Splitter.Width := 5;
 
-  FViewer := TIpHtmlPanel.Create(Self);
+  FViewer := TEntryViewer.Create(Self);
   FViewer.Parent := Self;
   FViewer.Align := alClient;
   FViewer.BorderStyle := bsNone;
@@ -342,12 +341,10 @@ var
 begin
   Entry := FList.Selected;
   Html := TDetailPage.Build(Entry, (FFilter.Text <> '') or (FFilter.Color <> ''));
-  { Reloading only on change keeps the scroll position while data arrives. }
-  if Html <> FShownHtml then
-  begin
-    FShownHtml := Html;
-    FViewer.SetHtmlFromStr(Html);
-  end;
+  if Entry <> nil then
+    FViewer.Present(Html, Entry.SourceFile)
+  else
+    FViewer.Present(Html);
   FArchiveButton.Enabled := Entry <> nil;
   FCopyButton.Enabled := Entry <> nil;
   if (Entry <> nil) and Entry.Archived then
